@@ -1,0 +1,685 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Himbing</title>
+<meta name="theme-color" content="#1a1458">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Himbing">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{
+  --ink:#fff; --soft:rgba(255,255,255,.8); --faint:rgba(255,255,255,.82);
+  --line:rgba(255,255,255,.2); --glass:rgba(255,255,255,.07);
+  --lav:#d7a8ff; --lav2:#b47cf2; --gold:#ffd66b; --pink:#ff9ecb; --sky:#7fb4ff; --mist:#b9b6e6;
+  --st:env(safe-area-inset-top,0px); --sb:env(safe-area-inset-bottom,0px);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0}
+body{
+  font-family:ui-rounded,"SF Pro Rounded","Nunito",system-ui,-apple-system,"Segoe UI",sans-serif;
+  color:var(--ink);background:#15104a;overscroll-behavior:none;-webkit-user-select:none;user-select:none;
+  -webkit-font-smoothing:antialiased;
+}
+#sky{position:fixed;inset:0;z-index:0;
+  background:linear-gradient(180deg,#1a1458 0%,#272a8f 34%,#3048c2 62%,#2a2f9a 78%,#17124d 100%)}
+#sky::before,#sky::after{content:"";position:absolute;inset:0;background-repeat:repeat;
+  background-image:
+   radial-gradient(1.4px 1.4px at 22px 34px,#fff,transparent),
+   radial-gradient(1px 1px at 96px 120px,rgba(255,255,255,.8),transparent),
+   radial-gradient(1.8px 1.8px at 170px 60px,rgba(255,255,255,.9),transparent),
+   radial-gradient(1px 1px at 240px 190px,rgba(255,255,255,.7),transparent),
+   radial-gradient(1.3px 1.3px at 300px 96px,#fff,transparent),
+   radial-gradient(1px 1px at 60px 230px,rgba(255,255,255,.6),transparent);
+  background-size:340px 280px;opacity:.75;
+  -webkit-mask-image:linear-gradient(180deg,#000 0%,#000 45%,transparent 75%);mask-image:linear-gradient(180deg,#000 0%,#000 45%,transparent 75%)}
+#sky::after{background-size:230px 310px;background-position:70px 40px;opacity:.4;animation:tw 5s ease-in-out infinite alternate}
+@keyframes tw{from{opacity:.2}to{opacity:.55}}
+#haze{position:fixed;left:0;right:0;bottom:0;height:38%;z-index:0;pointer-events:none;
+  background:
+   radial-gradient(120% 60% at 20% 100%,rgba(20,14,80,.9),transparent 70%),
+   radial-gradient(90% 50% at 85% 92%,rgba(24,18,92,.85),transparent 70%)}
+#app{position:relative;z-index:1;height:100%;display:flex;flex-direction:column}
+.page{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;margin-top:var(--st);padding:28px 24px 28px}
+h1{font-size:30px;line-height:1.15;margin:0 0 10px;font-weight:800;letter-spacing:-.2px}
+h2{font-size:17px;margin:0 0 4px;font-weight:700}
+p{margin:0;color:var(--soft);font-size:15px;line-height:1.45}
+.sub{font-size:15px;color:var(--soft);font-weight:600;margin-bottom:22px}
+.btn{display:block;width:100%;border:0;border-radius:999px;padding:17px 20px;font:inherit;font-weight:700;font-size:16px;color:#fff;
+  background:linear-gradient(180deg,#9c62e8,#7a3fcc);box-shadow:0 8px 24px rgba(150,95,230,.45), inset 0 1px 0 rgba(255,255,255,.4);cursor:pointer}
+.btn:active{transform:scale(.98)}
+.btn.ghost{background:transparent;box-shadow:none;color:#fff;border:1.5px solid var(--line)}
+.btn.small{padding:12px 16px;font-size:14px;width:auto;display:inline-block}
+.link{background:none;border:0;color:#fff;font:inherit;font-weight:700;font-size:15px;padding:16px;width:100%;cursor:pointer}
+.card{background:var(--glass);border:1.5px solid var(--line);border-radius:24px;padding:18px;margin-bottom:14px;
+  -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.row{display:flex;align-items:center;gap:14px}
+.grow{flex:1;min-width:0}
+.dot{width:40px;height:40px;border-radius:50%;flex:none;display:grid;place-items:center;background:rgba(255,255,255,.14)}
+.dot svg{width:22px;height:22px}
+.tag{font-size:12px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:var(--faint);margin-bottom:6px}
+.big{font-size:26px;font-weight:800;line-height:1.1}
+.opt{display:flex;align-items:center;gap:12px;width:100%;text-align:left;font:inherit;color:#fff;font-weight:700;font-size:15px;
+  background:var(--glass);border:1.5px solid var(--line);border-radius:999px;padding:9px 18px 9px 9px;margin-bottom:10px;cursor:pointer}
+.opt.on{border-color:var(--lav);box-shadow:0 0 0 2px rgba(215,168,255,.35),0 0 22px rgba(215,168,255,.35)}
+.opt .chk{margin-left:auto;opacity:0}.opt.on .chk{opacity:1}
+.opt small{display:block;font-weight:600;color:var(--soft);font-size:12px}
+input[type=text],input[type=time],input[type=date]{font:inherit;color:#fff;background:transparent;border:0;border-bottom:1.5px solid var(--line);
+  width:100%;padding:10px 0;font-size:28px;font-weight:800;outline:none;border-radius:0;-webkit-appearance:none;appearance:none;color-scheme:dark;-webkit-user-select:text;user-select:text}
+input::placeholder{color:rgba(215,168,255,.6)}
+input.name{color:var(--lav)}
+label.f{display:block;font-size:12px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:var(--faint);margin:16px 0 0}
+.foot{padding:12px 24px calc(var(--sb) + 18px)}
+/* splash */
+.splash{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative;overflow:hidden}
+.moon{width:92px;height:92px;border-radius:50%;background:radial-gradient(circle at 38% 36%,#fff 0 55%,#e9e6ff 100%);
+  box-shadow:0 0 0 14px rgba(255,255,255,.06),0 0 70px 26px rgba(170,170,255,.55);position:absolute;top:16%;right:16%}
+.moon i{position:absolute;border-radius:50%;background:rgba(190,186,235,.55)}
+.word{font-size:54px;font-weight:800;letter-spacing:-1px;text-shadow:0 4px 30px rgba(120,110,255,.8)}
+.hills{position:absolute;left:0;right:0;bottom:0;width:100%;height:46%}
+/* debt ring */
+.ring{position:relative;width:210px;height:210px;margin:6px auto 18px}
+.ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+.ring .in{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.ring .n{font-size:50px;font-weight:800;line-height:1}
+.ring .n small{font-size:20px;font-weight:700;margin-left:2px}
+.pill{display:inline-block;padding:5px 12px;border-radius:999px;font-size:12px;font-weight:800;background:rgba(255,255,255,.14);margin-top:8px}
+/* tabs */
+.tabs{display:flex;padding:8px 10px calc(var(--sb) + 8px);background:rgba(18,13,68,.72);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border-top:1px solid rgba(255,255,255,.1)}
+.tab{flex:1;background:none;border:0;color:rgba(255,255,255,.6);font:inherit;font-size:11px;font-weight:700;padding:6px 0;display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer}
+.tab svg{width:24px;height:24px}
+.tab.on{color:#fff}.tab.on svg{color:var(--lav);filter:drop-shadow(0 0 8px rgba(215,168,255,.8))}
+/* chart */
+.bars{display:flex;align-items:flex-end;gap:5px;height:130px;position:relative;margin:8px 0 6px}
+.bar{flex:1;border-radius:6px 6px 3px 3px;background:linear-gradient(180deg,var(--lav),var(--lav2));min-height:3px}
+.bar.low{background:linear-gradient(180deg,#8fa5ff,#6a79e6)}
+.bar.none{background:rgba(255,255,255,.12);height:3px!important}
+.needline{position:absolute;left:0;right:0;border-top:1.5px dashed rgba(255,255,255,.55)}
+.needline span{position:absolute;right:0;top:-17px;font-size:10px;font-weight:800;color:var(--soft)}
+.days{display:flex;gap:5px}.days span{flex:1;text-align:center;font-size:10px;font-weight:700;color:var(--faint)}
+.days span.t{color:#fff}
+.entry{display:flex;align-items:center;gap:12px;padding:13px 0;border-bottom:1px solid rgba(255,255,255,.1);width:100%;background:none;border-left:0;border-right:0;border-top:0;color:#fff;font:inherit;text-align:left;cursor:pointer}
+.entry:last-child{border-bottom:0}
+.entry b{font-size:16px}.entry span{color:var(--soft);font-size:13px;font-weight:600}
+.zone{display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-bottom:1px solid rgba(255,255,255,.1)}
+.zone:last-child{border-bottom:0}
+.zone i{width:10px;height:10px;border-radius:50%;margin-top:6px;flex:none}
+.zone.now{background:rgba(255,255,255,.08);margin:0 -10px;padding:12px 10px;border-radius:16px;border-bottom-color:transparent}
+.zone b{font-size:15px}.zone .t{font-size:13px;color:var(--soft);font-weight:700}
+.zone p{font-size:13px;margin-top:2px}
+.snd{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:18px}
+.tile{aspect-ratio:1/1.05;border-radius:26px;background:var(--glass);border:1.5px solid var(--line);color:#fff;font:inherit;font-weight:700;font-size:14px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;cursor:pointer;position:relative}
+.tile .dot{width:58px;height:58px}.tile .dot svg{width:30px;height:30px}
+.tile.on{border-color:var(--lav);box-shadow:0 0 0 2px rgba(215,168,255,.35),0 0 26px rgba(215,168,255,.4)}
+.tile.on .dot{background:linear-gradient(180deg,var(--lav),var(--lav2))}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{border:1.5px solid var(--line);background:var(--glass);color:#fff;font:inherit;font-weight:700;font-size:13px;border-radius:999px;padding:9px 14px;min-height:44px;cursor:pointer}
+.chip.on{border-color:var(--lav);background:rgba(215,168,255,.22)}
+.step{display:flex;align-items:center;gap:14px}
+.step button{width:44px;height:44px;border-radius:50%;border:1.5px solid var(--line);background:var(--glass);color:#fff;font-size:22px;font-weight:700;cursor:pointer}
+.step b{font-size:24px;min-width:96px;text-align:center}
+.card.fold{padding:0}.fold summary{padding:18px}.fold details p{margin:0;padding:0 18px 18px}
+details summary{list-style:none;font-weight:700;font-size:15px;cursor:pointer;display:flex;justify-content:space-between}
+details summary::-webkit-details-marker{display:none}
+details summary::after{content:"+";color:var(--lav);font-size:20px;line-height:1}
+details[open] summary::after{content:"–"}
+details p{font-size:14px}
+/* sheet */
+.veil{position:fixed;inset:0;z-index:5;background:rgba(10,7,40,.6);display:flex;align-items:flex-end}
+.sheet{width:100%;background:linear-gradient(180deg,#2a2590,#1a1458);border-radius:28px 28px 0 0;padding:22px 24px calc(var(--sb) + 20px);border-top:1.5px solid var(--line);max-height:92%;overflow:auto}
+.sheet input{font-size:22px}
+.toast{pointer-events:none;position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--sb) + 96px);z-index:9;background:#fff;color:#2a2590;font-weight:800;font-size:14px;padding:12px 18px;border-radius:999px;box-shadow:0 10px 30px rgba(0,0,0,.35);white-space:nowrap;max-width:90%;overflow:hidden;text-overflow:ellipsis}
+.guide ol,.guide ul{margin:0;padding:0 18px 18px 38px;color:var(--soft);font-size:14px;line-height:1.5}
+.guide li{margin-bottom:8px}.guide li b,.guide p b{color:#fff}.guide code{background:rgba(255,255,255,.14);padding:1px 6px;border-radius:6px;font-size:13px;color:#fff;-webkit-user-select:text;user-select:text}
+.guide .in{padding:0 18px 18px}
+.steps{display:flex;gap:6px;margin:6px 0 18px}.steps i{flex:1;height:5px;border-radius:3px;background:rgba(255,255,255,.18)}.steps i.on{background:var(--lav)}
+.todo{margin:0;padding:0 0 0 22px;color:var(--soft);font-size:15px;line-height:1.5}.todo li{margin-bottom:10px}.todo b{color:#fff}
+.back{background:none;border:0;color:#fff;font:inherit;font-weight:700;font-size:15px;padding:10px 0;min-height:44px;cursor:pointer}
+.center{text-align:center}
+.mt{margin-top:14px}
+@media (prefers-reduced-motion:reduce){#sky::after{animation:none}}
+</style>
+</head>
+<body>
+<div id="sky"></div><div id="haze"></div>
+<div id="app"></div>
+<audio id="au" loop playsinline></audio>
+<input id="file" type="file" accept="application/json,.json" hidden>
+<script>
+'use strict';
+const H=3600e3, KEY='himbing.v1';
+const app=document.getElementById('app'), au=document.getElementById('au');
+const def=()=>({v:1,onboarded:false,name:'',need:8,wake:'07:00',sleeps:[],current:null,sync:{url:'',last:0},hidden:[],energy:{},wiz:0});
+const LINK=/^https:\/\/script\.google\.com\/(?:macros|a\/macros\/[\w.-]+|a\/[\w.-]+\/macros)\/s\/[\w-]{20,}\/exec$/;
+let S=load();
+let ui={tab:'tonight',ob:0,sheet:null,wiz:false,wizLink:'',guide:false,skipInstall:false,snd:null,stopAt:0,mins:30};
+
+function load(){
+  try{const d=JSON.parse(localStorage.getItem(KEY)); return d&&typeof d==='object'?Object.assign(def(),clean(d)):def()}catch(e){return def()}
+}
+function clean(d){
+  const o={};
+  if(typeof d.name==='string')o.name=d.name.slice(0,30);
+  if(typeof d.need==='number'&&d.need>=5&&d.need<=11)o.need=d.need;
+  if(typeof d.wake==='string'&&/^\d\d:\d\d$/.test(d.wake))o.wake=d.wake;
+  o.onboarded=!!d.onboarded;
+  o.sleeps=Array.isArray(d.sleeps)?d.sleeps.filter(s=>s&&isFinite(s.start)&&isFinite(s.end)&&s.end>s.start&&s.end-s.start<=24*H)
+    .map(s=>{const o={id:String(s.id||s.start),start:+s.start,end:+s.end};if(s.src==='health'){o.src='health';if(s.h>0&&s.h<=24)o.h=+s.h}return o}):[];
+  const u=d.sync&&typeof d.sync.url==='string'&&LINK.test(d.sync.url)?d.sync.url:'';
+  o.sync={url:u,last:u&&isFinite(d.sync.last)?+d.sync.last:0};
+  o.energy={};if(d.energy&&typeof d.energy==='object')for(const k of Object.keys(d.energy).filter(k=>/^\d{4}-\d\d-\d\d$/.test(k)).sort().slice(-40)){const e=d.energy[k]||{},x={};for(const t of ['a','r'])if(e[t]>=0&&e[t]<=20000)x[t]=+e[t];o.energy[k]=x}
+  o.wiz=d.wiz>=0&&d.wiz<=5?Math.floor(d.wiz):0;
+  o.hidden=Array.isArray(d.hidden)?d.hidden.filter(x=>typeof x==='string').slice(-80):[];
+  o.current=d.current&&isFinite(d.current.start)?{start:+d.current.start}:null;
+  return o;
+}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S));return true}catch(e){toast('Could not save. Storage is full.');return false}}
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const dkey=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const sleepDay=s=>dkey(new Date((s.start+s.end)/2+6*H)); // 6 pm to 6 pm counts as one night
+function fmtT(ms){const d=new Date(ms);let h=d.getHours(),m=d.getMinutes();const ap=h<12?'am':'pm';h=h%12||12;return h+':'+pad(m)+' '+ap}
+function fmtD(h){const m=Math.round(Math.abs(h)*60);return Math.floor(m/60)+'h '+pad(m%60)+'m'}
+function hm(str){const [h,m]=str.split(':').map(Number);return h*60+m}
+function atTime(date,str){const d=new Date(date);d.setHours(0,hm(str),0,0);return d.getTime()}
+function lastDays(n){const t=new Date(),a=[];for(let i=n-1;i>=0;i--)a.push(new Date(t.getFullYear(),t.getMonth(),t.getDate()-i));return a}
+const dur=s=>s.h!=null?s.h:(s.end-s.start)/H; // nights from Health carry time asleep, without the awake gaps
+function totals(){const m={};for(const s of S.sleeps){const k=sleepDay(s);m[k]=(m[k]||0)+dur(s)}return m}
+
+/* ---- the sleep maths ---- */
+function debt(){
+  const m=totals();let sum=0,n=0;
+  for(const d of lastDays(14)){const k=dkey(d);if(m[k]>=3){sum+=S.need-m[k];n++}}
+  return {hours:Math.max(0,sum),nights:n};
+}
+function band(h,n){
+  if(!n)return ['No nights yet','Log a night to see your sleep debt.','var(--mist)'];
+  if(h<=2)return ['Well rested','You are nearly caught up. Keep the same bedtime.','var(--gold)'];
+  if(h<=5)return ['A little short','A slightly earlier night or two clears this.','var(--lav)'];
+  if(h<=10)return ['Running low','Expect lower energy. Go to bed earlier this week.','var(--pink)'];
+  return ['Very short on sleep','Sleep comes first this week. Add time a little each night.','var(--pink)'];
+}
+function tonight(){
+  const now=Date.now();let w=atTime(now,S.wake);
+  // already up for the day (also when she woke a little early): plan for tomorrow morning
+  if(now>=w||S.sleeps.some(s=>s.end-s.start>=3*H&&s.end<=now+60e3&&s.end>w-4*H))w+=24*H;
+  const extra=Math.min(1,Math.round(debt().hours*.25*4)/4);
+  const bed=w-(S.need+extra)*H-15*60e3;
+  return {wake:w,bed,wind:bed-H,extra};
+}
+function todayWake(t=Date.now()){
+  const k=dkey(new Date(t));let best=null;
+  for(const s of S.sleeps)if(sleepDay(s)===k&&s.end-s.start>=3*H&&(!best||s.end-s.start>best.end-best.start))best=s;
+  if(!best)return atTime(t,S.wake);
+  let w=best.end; // a broken night: follow sleep that picks up again within 2 hours
+  for(const s of [...S.sleeps].sort((a,b)=>a.start-b.start))if(s.start>=w&&s.start-w<=2*H)w=s.end;
+  return w;
+}
+function energy(){
+  let W=todayWake();const now=Date.now();
+  if(now<W){const p=todayWake(now-24*H);if(now<p+20*H)W=p} // after midnight, still yesterday's day
+  // bedtime for the night that follows this wake-up, same rule as the Tonight tab
+  let nw=atTime(W,S.wake);while(nw<W+12*H)nw+=24*H;
+  const bed=nw-(S.need+tonight().extra)*H-15*60e3;
+  const A=Math.max(8,Math.min(20,(bed-W)/H)),k=A/16,END=A+1;
+  const Z=[
+    ['Waking up',0,1.5*k,'var(--mist)','Feeling groggy is normal. Daylight and water help.'],
+    ['Morning peak',2.5*k,5.5*k,'var(--gold)','Your sharpest hours. Do the hard thinking here.'],
+    ['Afternoon dip',6.5*k,8.5*k,'var(--sky)','Energy drops. Easy tasks, a walk, or a short nap.'],
+    ['Evening peak',9.5*k,12.5*k,'var(--gold)','Second wind. Good for exercise or errands.'],
+    ['Wind-down',A-1,A,'var(--pink)','Dim the lights and put screens away.'],
+    ['Sleep window',A,END,'var(--lav)','Easiest time to fall asleep. Be in bed.']
+  ].map(z=>({name:z[0],a:W+z[1]*H,b:W+z[2]*H,c:z[3],tip:z[4]}));
+  const pts=[[0,.22],[1.5*k,.55],[4*k,1],[7.5*k,.5],[11*k,.9],[A-.5,.45],[END,.15]];
+  const f=1-Math.min(debt().hours,15)/15*.3;
+  const lvl=t=>{ // t = hours after waking
+    if(t<=0)return pts[0][1]*f;
+    for(let i=1;i<pts.length;i++)if(t<=pts[i][0]){const [x0,y0]=pts[i-1],[x1,y1]=pts[i];const u=(1-Math.cos(Math.PI*(t-x0)/(x1-x0)))/2;return (y0+(y1-y0)*u)*f}
+    return pts[pts.length-1][1]*f;
+  };
+  let cur=Z.find(z=>now>=z.a&&now<z.b)||null,label,until;
+  if(now<W||now>=W+END*H){label='Sleep time';until=null}
+  else if(cur){label=cur.name;until=cur.b}
+  else{const nx=Z.find(z=>z.a>now);label='Steady energy';until=nx?nx.a:null}
+  return {A:END,W,Z,lvl,cur,label,until,now};
+}
+
+/* ---- icons ---- */
+const I={
+  moon:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M20.5 14.6A8.6 8.6 0 0 1 9.4 3.5a.7.7 0 0 0-.9-.9A9.9 9.9 0 1 0 21.4 15.5a.7.7 0 0 0-.9-.9z"/></svg>',
+  bolt:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M13.4 2.3 4.7 13a.8.8 0 0 0 .6 1.3h5l-1 7a.5.5 0 0 0 .9.4L19 11a.8.8 0 0 0-.6-1.3h-5l1-7a.5.5 0 0 0-1-.4z"/></svg>',
+  bars:'<svg viewBox="0 0 24 24" fill="currentColor"><rect x="3.5" y="11" width="4" height="9.5" rx="1.6"/><rect x="10" y="4" width="4" height="16.5" rx="1.6"/><rect x="16.5" y="8" width="4" height="12.5" rx="1.6"/></svg>',
+  note:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.2 3.1 9.5 5.2a1 1 0 0 0-.8 1v8.7a3.2 3.2 0 1 0 1.8 2.9V9.6l7.7-1.7v5.4a3.2 3.2 0 1 0 1.8 2.9V4a1 1 0 0 0-.8-.9z"/></svg>',
+  me:'<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="8" r="4.2"/><path d="M3.8 20.2c.6-4 4-6.4 8.2-6.4s7.6 2.400 8.200 6.400a.9.9 0 0 1-.9 1H4.700a.900.900 0 0 1-.9-1z"/></svg>',
+  check:'<svg class="chk" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#d7a8ff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.500 4.500 4.500L19 7.500"/></svg>',
+  rain:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 15.500a4.500 4.500 0 0 1-.6-9 6 6 0 0 1 11.500 1.300A3.900 3.900 0 0 1 17.500 15.500z"/><rect x="7.500" y="17.500" width="1.800" height="4" rx=".9"/><rect x="11.100" y="17.500" width="1.800" height="4" rx=".9"/><rect x="14.700" y="17.500" width="1.800" height="4" rx=".9"/></svg>',
+  wave:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round"><path d="M2.500 9c2.400-2.500 4.700-2.500 7 0s4.700 2.500 7 0 3.500-2 5-.8M2.500 15.500c2.400-2.500 4.700-2.500 7 0s4.700 2.500 7 0 3.500-2 5-.8"/></svg>',
+  hum:'<svg viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="9.500" width="2.600" height="5" rx="1.300"/><rect x="7.200" y="6" width="2.600" height="12" rx="1.300"/><rect x="11.400" y="3" width="2.600" height="18" rx="1.300"/><rect x="15.600" y="7" width="2.600" height="10" rx="1.300"/><rect x="19.800" y="10" width="2.600" height="4" rx="1.300"/></svg>',
+  air:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round"><path d="M3 8.500h10.500a2.800 2.800 0 1 0-2.800-2.800M3 12.500h15.500a2.800 2.800 0 1 1-2.800 2.800M3 16.500h7.500a2.500 2.500 0 1 1-2.500 2.500"/></svg>'
+};
+
+/* ---- onboarding ---- */
+const NEEDS=[[7,'7 hours','I do fine on a bit less'],[7.5,'7½ hours',''],[8,'8 hours','Most adults land here'],[8.5,'8½ hours',''],[9,'9 hours','I need a long night']];
+const IOS=/iPhone|iPad|iPod/.test(navigator.userAgent),STANDALONE=navigator.standalone===true||matchMedia('(display-mode: standalone)').matches;
+function vInstall(){
+  return `<div class="page"><h1>First, put Himbing on your Home Screen</h1><div class="sub">It then opens like a normal app and keeps your sleep log safe.</div>
+  <div class="card"><div class="row"><span class="dot"><b>1</b></span><p>Open this page in <b style="color:#fff">Safari</b>.</p></div></div>
+  <div class="card"><div class="row"><span class="dot"><b>2</b></span><p>Tap the <b style="color:#fff">Share</b> button (the square with an arrow).</p></div></div>
+  <div class="card"><div class="row"><span class="dot"><b>3</b></span><p>Scroll down and tap <b style="color:#fff">Add to Home Screen</b>, then <b style="color:#fff">Add</b>.</p></div></div>
+  <div class="card"><div class="row"><span class="dot"><b>4</b></span><p>Close Safari and open <b style="color:#fff">Himbing</b> from your Home Screen.</p></div></div></div>
+  <div class="foot"><button class="link" data-act="skip-install">Use it here in the browser instead</button></div>`;
+}
+function onboard(){
+  if(ui.ob===0&&IOS&&!STANDALONE&&!ui.skipInstall)return vInstall();
+  if(ui.ob===0)return `<div class="splash" data-act="ob-next">
+    <div class="moon"><i style="width:16px;height:16px;left:52px;top:22px"></i><i style="width:10px;height:10px;left:30px;top:50px"></i><i style="width:7px;height:7px;left:58px;top:56px"></i></div>
+    <div class="word">Himbing</div><p style="font-weight:700;margin-top:6px">Sleep deeply. Wake up well.</p>
+    <svg class="hills" viewBox="0 0 390 300" preserveAspectRatio="none"><path d="M0 120c70-50 150-60 220-25s120 30 170 0v205H0z" fill="#2b34a8"/><path d="M0 180c90-40 170-30 240 5s110 20 150 0v115H0z" fill="#20217c"/><path d="M0 240c80-30 190-30 390 10v50H0z" fill="#17124d"/>
+    <g fill="#fff" opacity=".9"><circle cx="78" cy="150" r="13"/><circle cx="96" cy="146" r="17"/><circle cx="116" cy="151" r="12"/><rect x="70" y="150" width="54" height="13" rx="6.500"/></g></svg>
+    </div><div class="foot" style="position:relative;z-index:2"><button class="btn" data-act="ob-next">Begin</button></div>`;
+  let body='';
+  if(ui.ob===1)body=`<h1>Welcome to Himbing!</h1><div class="sub">What do your friends call you?</div>
+    <input class="name" id="obname" type="text" maxlength="30" placeholder="Your name" autocomplete="off" value="${esc(S.name)}">`;
+  if(ui.ob===2)body=`<h1>${esc(S.name||'Hi')}, how much sleep makes you feel your best?</h1><div class="sub">You can change this any time.</div>`+
+    NEEDS.map(n=>`<button aria-pressed="${S.need===n[0]}" class="opt ${S.need===n[0]?'on':''}" data-act="need" data-v="${n[0]}"><span class="dot">${I.moon}</span><span>${n[1]}${n[2]?`<small>${n[2]}</small>`:''}</span>${I.check}</button>`).join('');
+  if(ui.ob===3)body=`<h1>What time do you usually wake up?</h1><div class="sub">Your bedtime and energy times are worked out from this.</div>
+    <div class="card"><input id="obwake" aria-label="Usual wake-up time" type="time" value="${S.wake}" style="text-align:center;border:0;font-size:40px"></div>
+    <p class="center">Nothing leaves this phone. Your sleep log stays with you.</p>`;
+  return `<div class="page">${body}</div><div class="foot"><button class="btn" data-act="ob-next">${ui.ob===3?'Start':'Continue'}</button>${ui.ob>1?'<button class="link" data-act="ob-back">Back</button>':''}</div>`;
+}
+
+/* ---- tabs ---- */
+function vTonight(){
+  const d=debt(),b=band(d.hours,d.nights),t=tonight(),e=energy(),now=Date.now();
+  const hr=new Date().getHours(),greet=hr<5?'Still up':hr<12?'Good morning':hr<18?'Good afternoon':'Good evening';
+  const frac=Math.min(1,d.hours/12),C=2*Math.PI*88;
+  const late=now>t.bed;
+  return `<div class="tag">${greet}${S.name?', '+esc(S.name):''}</div>
+  <div class="ring"><svg viewBox="0 0 200 200"><circle cx="100" cy="100" r="88" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="12"/>
+    <circle cx="100" cy="100" r="88" fill="none" stroke="${b[2]}" stroke-width="12" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C*(1-(d.nights?Math.max(frac,.02):0))}"/></svg>
+    <div class="in"><div class="tag" style="margin:0 0 4px">Sleep debt</div><div class="n">${d.nights?d.hours.toFixed(1):'–'}<small>${d.nights?'h':''}</small></div><span class="pill" style="color:${b[2]}">${b[0]}</span></div></div>
+  <p class="center" style="margin:0 10px 18px">${b[1]}</p>
+  ${S.current?`<div class="card center"><div class="tag">Asleep since</div><div class="big">${fmtT(S.current.start)}</div></div>
+    <button class="btn" data-act="wake">I'm awake</button><button class="link" data-act="cancel-sleep">I didn't sleep, cancel</button>`
+  :`<div class="card"><div class="row"><span class="dot">${I.moon}</span><div class="grow"><div class="tag">Tonight</div>
+      <div class="big">${late?'Bed as soon as you can':'In bed by '+fmtT(t.bed)}</div>
+      <p style="margin-top:4px">To wake at ${fmtT(t.wake)}${t.extra?', with '+Math.round(t.extra*60)+' min extra to pay back debt':''}. ${late?'':'Wind down from '+fmtT(t.wind)+'.'}</p></div></div></div>
+    <div class="card"><div class="row"><span class="dot">${I.bolt}</span><div class="grow"><div class="tag">Right now</div>
+      <h2>${e.label}</h2><p>${e.until?'Until about '+fmtT(e.until):'Rest up.'}</p></div></div></div>
+    ${burned()}<button class="btn" data-act="sleep">I'm going to sleep</button><button class="link" data-act="add">Add a night by hand</button>`}`;
+}
+function burned(){
+  const t=new Date(),y=S.energy[dkey(new Date(t.getFullYear(),t.getMonth(),t.getDate()-1))],d=S.energy[dkey(t)];
+  if(!y&&!d)return '';
+  const n=v=>v==null?'–':Math.round(v).toLocaleString();
+  return `<div class="card"><div class="tag">Calories burned yesterday</div><div class="row"><div class="grow"><div class="big">${n(y&&y.a)}</div><p>active</p></div><div class="grow"><div class="big">${n(y&&y.r)}</div><p>resting</p></div></div>
+    ${d?`<p style="margin-top:10px">Today so far: ${n(d.a)} active, ${n(d.r)} resting.</p>`:''}</div>`;
+}
+function vEnergy(){
+  const e=energy(),W=320,Hh=120,N=80;let p='';
+  for(let i=0;i<=N;i++){const t=e.A*i/N;p+=(i?'L':'M')+(W*i/N).toFixed(1)+' '+(Hh-8-e.lvl(t)*96).toFixed(1)}
+  const tn=(e.now-e.W)/H,show=tn>=0&&tn<=e.A,nx=W*tn/e.A,ny=Hh-8-e.lvl(tn)*96;
+  return `<h1>Your energy today</h1><div class="sub">Based on waking at ${fmtT(e.W)} and your sleep debt.</div>
+  <div class="card"><svg viewBox="0 0 ${W} ${Hh+4}" style="width:100%;display:block;overflow:visible">
+    <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d7a8ff" stop-opacity=".55"/><stop offset="1" stop-color="#d7a8ff" stop-opacity="0"/></linearGradient></defs>
+    <path d="${p}L${W} ${Hh}L0 ${Hh}Z" fill="url(#g)"/><path d="${p}" fill="none" stroke="#fff" stroke-width="2.500" stroke-linecap="round"/>
+    ${show?`<line x1="${nx}" x2="${nx}" y1="${ny}" y2="${Hh}" stroke="rgba(255,255,255,.5)" stroke-dasharray="3 4"/><circle cx="${nx}" cy="${ny}" r="7" fill="#ffd66b" stroke="#fff" stroke-width="2.500"/>`:''}</svg>
+    <div class="row" style="justify-content:space-between;margin-top:6px"><span class="tag" style="margin:0">${fmtT(e.W)}</span><span class="tag" style="margin:0">${fmtT(e.W+e.A*H)}</span></div></div>
+  <div class="card">${e.Z.map(z=>`<div class="zone ${e.cur===z?'now':''}"><i style="background:${z.c}"></i><div class="grow"><div class="row" style="justify-content:space-between;gap:8px"><b>${z.name}${e.cur===z?' · now':''}</b><span class="t">${fmtT(z.a)} – ${fmtT(z.b)}</span></div><p>${z.tip}</p></div></div>`).join('')}</div>`;
+}
+function vLog(){
+  const m=totals(),days=lastDays(14),top=Math.max(S.need+2,...days.map(d=>m[dkey(d)]||0));
+  const tk=dkey(new Date()),L='SMTWTFS';
+  const last7=days.slice(7).map(d=>m[dkey(d)]).filter(v=>v>=3);
+  const avg=last7.length?last7.reduce((a,b)=>a+b,0)/last7.length:null;
+  const list=[...S.sleeps].sort((a,b)=>b.end-a.end).slice(0,30);
+  return `<h1>Your nights</h1><div class="sub">${avg!=null?'Averaging '+fmtD(avg)+' over the last week.':'Log your first night to start.'}</div>
+  <div class="card"><div class="bars"><div class="needline" style="bottom:${S.need/top*100}%"><span>need ${fmtD(S.need)}</span></div>
+    ${days.map(d=>{const v=m[dkey(d)];return v==null?'<div class="bar none"></div>':`<div class="bar ${v<S.need-.5?'low':''}" style="height:${Math.min(100,v/top*100)}%"></div>`}).join('')}</div>
+    <div class="days">${days.map(d=>`<span class="${dkey(d)===tk?'t':''}">${L[d.getDay()]}</span>`).join('')}</div></div>
+  <button class="btn ghost" data-act="add" style="margin-bottom:14px">Add a night</button>
+  ${list.length?`<div class="card" style="padding:4px 18px">${list.map(s=>`<button class="entry" data-act="edit" data-id="${esc(s.id)}"><div class="grow"><b>${fmtD(dur(s))}</b><br><span>${new Date(s.end).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})} · ${fmtT(s.start)} – ${fmtT(s.end)}${s.src==='health'?' · from Health':''}</span></div><span>Edit</span></button>`).join('')}</div>`:''}`;
+}
+const SOUNDS=[['rain','Soft rain',I.rain],['ocean','Slow waves',I.wave],['hum','Deep hum',I.hum],['air','Night air',I.air]];
+function vSounds(){
+  return `<h1>Calm sounds</h1><div class="sub">Tap one to play. It keeps going with the screen locked.</div>
+  <div class="snd">${SOUNDS.map(s=>`<button aria-pressed="${ui.snd===s[0]}" class="tile ${ui.snd===s[0]?'on':''}" data-act="snd" data-v="${s[0]}"><span class="dot">${s[2]}</span>${s[1]}</button>`).join('')}</div>
+  <div class="tag">Stop after</div><div class="chips">${[[15,'15 min'],[30,'30 min'],[60,'1 hour'],[0,'Keep playing']].map(c=>`<button aria-pressed="${ui.mins===c[0]}" class="chip ${ui.mins===c[0]?'on':''}" data-act="mins" data-v="${c[0]}">${c[1]}</button>`).join('')}</div>`;
+}
+function vMe(){
+  return `<h1>${esc(S.name||'You')}</h1><div class="sub">Your settings</div>
+  <div class="card"><div class="tag">Sleep I need each night</div><div class="step"><button data-act="need-" aria-label="Less">−</button><b>${fmtD(S.need)}</b><button data-act="need+" aria-label="More">+</button></div></div>
+  <div class="card"><div class="tag">Usual wake-up time</div><input id="setwake" aria-label="Usual wake-up time" type="time" value="${S.wake}" data-chg="wake"></div>
+  <div class="card"><div class="tag">Name</div><input id="setname" aria-label="Name" type="text" maxlength="30" value="${esc(S.name)}" data-chg="name" style="font-size:22px"></div>
+  <div class="card"><div class="tag">Apple Health</div>${S.sync.url?`<p style="margin-bottom:12px">Connected. Nights from your watch arrive by themselves. ${S.sync.last?'Last checked '+new Date(S.sync.last).toLocaleDateString(undefined,{month:'short',day:'numeric'})+', '+fmtT(S.sync.last)+'.':'Not checked yet.'}</p>
+    <div class="row"><button class="btn small" data-act="sync-now">Check now</button><button class="btn small ghost" data-act="sync-off">Disconnect</button></div><button class="link" data-act="wiz-open" style="padding-bottom:0">Setup steps</button>`
+    :`<p>Nights can arrive by themselves from your watch. This needs a one-time setup, and your sleep times are then also kept in your own Google Sheet.</p>
+    <input id="synurl" type="text" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Your private link" placeholder="Paste your link" style="font-size:16px;font-weight:600;margin-bottom:12px">
+    <div class="row"><button class="btn small" data-act="sync-on">Connect</button><button class="btn small ghost" data-act="wiz-open">Set it up</button></div>`}</div>
+  <div class="card"><div class="tag">Keep your log safe</div><p style="margin-bottom:12px">Save a backup file now and then, so a lost phone does not lose your log.</p>
+    <div class="row"><button class="btn small" data-act="backup">Save backup</button><button class="btn small ghost" data-act="restore">Restore</button></div></div>
+  <div class="card fold"><details><summary>How sleep debt is worked out</summary><p>For each of the last 14 nights you logged, we take the sleep you need minus the sleep you got, then add them up. Extra sleep pays it back. Nights you did not log are left out. Under 5 hours is a good place to be.</p></details></div>
+  <div class="card fold"><details><summary>How the energy times are worked out</summary><p>Most bodies follow a daily rhythm: groggy after waking, a morning peak, a dip in the afternoon, a second peak in the evening, then a window when sleep comes easily. We place these from your wake-up time and the sleep you need. High sleep debt lowers the whole curve. The times are an estimate, so trust how you feel.</p></details></div>
+  <div class="card fold"><details><summary>Reminders and alarms</summary><p>This app cannot ring while it is closed. For a bedtime reminder and a wake-up alarm, open the Clock app, tap Alarms, and set a Sleep schedule with the times shown on the Tonight tab.</p></details></div>
+  <p class="center" style="font-size:12px;margin:6px 0 10px">Himbing is a personal tool, not medical advice. If poor sleep keeps up, see a doctor.</p>`;
+}
+/* ---- tap-through setup: one job per screen, each with a button that opens the right place ---- */
+const SHORTCUT_URL='himbing-sync.shortcut';
+const WIZ=[
+  {t:'Check your watch reaches Apple Health',p:'Himbing reads your sleep from the Health app, so it has to be there first.',
+   btn:['Open Health','wiz-health'],todo:['Tap <b>Browse</b> at the bottom.','Tap <b>Sleep</b>.','You should see last night from your watch. Then come back here.'],
+   help:['My sleep is not there','In your watch app (for example Huawei Health): <b>Me → Privacy management → Data sharing and authorization → Apple Health</b>, allow Sleep. Then in Health: your <b>profile picture → Apps →</b> the watch app, turn Sleep on. Sync the watch and look again.']},
+  {t:'Paste your Himbing link',p:'This is the private link that was sent to you. It is where your phone drops off your sleep for this app to pick up.',link:true,
+   help:['I do not have a link','Someone can make one for you, or you can make your own: tap <b>Set it up from scratch</b> below.'],scratch:true},
+  {t:'Add the Himbing shortcut',p:'One small helper that reads Health and sends it to your link.',
+   btn:['Add the shortcut','wiz-add'],todo:['Tap the button. Your link is copied for you.','Tap <b>Add Shortcut</b> (or <b>Set Up Shortcut</b>).','If it asks for your Himbing link, press and hold the box and tap <b>Paste</b>.','Come back here.']},
+  {t:'Run it once and allow it',p:'The first run asks for permission. After this it never asks again.',
+   btn:['Run it now','wiz-run'],todo:['Health asks what it may read: tap <b>Turn On All</b>, then <b>Allow</b>.','If asked to connect to <b>script.google.com</b>, tap <b>Always Allow</b>.','If asked to share health items, tap <b>Always Allow</b>.','Come back here.']},
+  {t:'Make it run by itself',p:'This is the last one, and the only one Apple will not let anyone do for you.',
+   btn:['Open Shortcuts','wiz-shortcuts'],todo:['Tap <b>Automation</b> at the bottom, then <b>+</b>.','Tap <b>App</b>.','Choose your watch app (for example <b>Huawei Health</b>) and tap Done.','Tick <b>Is Closed</b> only (untick Is Opened).','Choose <b>Run Immediately</b>, then tap <b>Next</b>.','Tap <b>Himbing sync</b>. Come back here.']},
+  {t:'All set',p:'From now on: sync your watch like you always do, and your night shows up here by itself.',done:true}
+];
+function vWiz(){
+  const i=S.wiz,w=WIZ[i],can=!w.link||LINK.test(ui.wizLink||S.sync.url);
+  return `<button class="back" data-act="wiz-close">‹ Close</button><div class="tag" style="margin:0">Step ${i+1} of ${WIZ.length}</div>
+  <div class="steps">${WIZ.map((_,k)=>`<i class="${k<=i?'on':''}"></i>`).join('')}</div>
+  <h1>${w.t}</h1><div class="sub">${w.p}</div>
+  ${w.link?`<div class="card"><input id="wizurl" type="text" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Your Himbing link" placeholder="Your link" value="${esc(ui.wizLink||S.sync.url)}" style="font-size:16px;font-weight:600;margin-bottom:12px"><button class="btn small" data-act="wiz-paste">Paste</button></div>`:''}
+  ${w.btn?`<button class="btn" data-act="${w.btn[1]}" style="margin-bottom:18px">${w.btn[0]}</button>`:''}
+  ${w.todo?`<div class="card"><div class="tag">Then do this</div><ol class="todo">${w.todo.map(x=>`<li>${x}</li>`).join('')}</ol></div>`:''}
+  ${w.help?`<div class="card fold guide"><details><summary>${w.help[0]}</summary><div class="in"><p>${w.help[1]}</p></div></details></div>`:''}
+  ${w.done?`<div class="card center"><div class="big" style="margin-bottom:6px">${S.sleeps.filter(s=>s.src==='health').length} nights from Health so far</div><p>If that says 0, open your watch app, let it sync, close it, then tap Check now.</p></div><button class="btn" data-act="wiz-finish">Check now and finish</button>`
+    :`<button class="btn ${w.btn?'ghost':''}" data-act="wiz-next">${w.btn?'Done, next step':'Next'}</button>`}
+  ${i>0?'<button class="link" data-act="wiz-prev">Back</button>':''}${w.scratch?'<button class="link" data-act="guide">Set it up from scratch</button>':''}`;
+}
+function vGuide(){
+  const F=(t,b,open)=>`<div class="card fold guide"><details ${open?'open':''}><summary>${t}</summary>${b}</details></div>`;
+  return `<button class="back" data-act="guide-back">‹ Back</button><h1>Nights from your watch</h1>
+  <div class="sub">A one-time setup, about 15 minutes. After it, you sync your watch as usual and the night shows up here.</div>
+  ${F('Before you start',`<ul><li>Open the Apple <b>Health</b> app, tap <b>Browse</b>, then <b>Sleep</b>. Last night from your watch should be there.</li>
+    <li>If it is not: in your watch's app (for example Huawei Health) go to <b>Me → Privacy management → Data sharing and authorization → Apple Health</b> and allow Sleep. Then in Apple Health tap your <b>profile picture → Apps</b>, pick the watch app and turn Sleep on.</li>
+    <li>You need a personal Gmail account. Step 1 is easier on a laptop.</li></ul>`,true)}
+  ${F('1. Your private Google Sheet',`<ol><li>Go to <code>sheets.new</code> and name the sheet <b>Himbing</b>.</li>
+    <li>Menu <b>Extensions → Apps Script</b>. Delete what is in the editor.</li>
+    <li>Paste the Himbing script (button below). Click <b>Untitled project</b>, rename it <b>Himbing</b>, and save.</li>
+    <li><b>Deploy → New deployment</b>. Click the gear and choose <b>Web app</b>. Execute as <b>Me</b>. Who has access: <b>Anyone</b>.</li>
+    <li>Press <b>Deploy</b>, then <b>Authorize access</b>. On the "Google hasn't verified this app" screen tap <b>Advanced → Go to Himbing (unsafe)</b>. It is your own script.</li>
+    <li>Copy the <b>Web app URL</b> ending in <code>/exec</code>. This is <b>your link</b>. Keep it private.</li></ol>
+    <div class="in"><button class="btn small" data-act="copy-script">Copy the script</button></div>`)}
+  ${F('2. The Shortcut on your iPhone',`<div class="in"><p>First: <b>Settings → Apps → Shortcuts → Advanced</b> and turn on <b>Allow Sharing Large Amounts of Data</b>. Then open <b>Shortcuts</b>, tap <b>+</b>, and name it <b>Himbing sync</b>.</p></div>
+    <ol><li><b>Find Health Samples</b>: Type is <b>Sleep</b>, Start Date <b>is in the last 3 days</b>, sorted by Start Date.</li>
+    <li><b>Repeat with Each</b>.</li>
+    <li>Inside it, <b>Text</b> with three variables and two bars: <code>Start Date|End Date|Value</code>. Tap Repeat Item to pick each one. For both dates choose <b>ISO 8601</b> with <b>Include ISO 8601 Time</b> on.</li>
+    <li>Still inside, <b>Add to Variable</b> named <code>Lines</code>.</li>
+    <li>After End Repeat, do steps 1 to 4 again with Type <b>Active Energy</b>, <b>Group By: Day</b>, and the text <code>Start Date|End Date|active Value Unit</code>.</li>
+    <li>And once more with Type <b>Resting Energy</b>, <b>Group By: Day</b>, and <code>Start Date|End Date|resting Value Unit</code>.</li>
+    <li><b>Combine Text</b>: <code>Lines</code> with <b>New Lines</b>.</li>
+    <li><b>Get Contents of URL</b>: URL is your link. Tap <b>Show More</b>. Method <b>POST</b>, Request Body <b>Form</b>, add a text field named <code>d</code> with <b>Combined Text</b>.</li>
+    <li>Press play once. Allow Health and <code>script.google.com</code> (<b>Always Allow</b>). Your Google Sheet should now show lines of dates.</li></ol>`)}
+  ${F('3. Make it run by itself',`<ol><li><b>Shortcuts → Automation → + → App</b>.</li>
+    <li>Choose your watch's app (for example Huawei Health) and tick <b>Is Closed</b> only.</li>
+    <li>Choose <b>Run Immediately</b>, then pick <b>Himbing sync</b>.</li></ol>
+    <div class="in"><p>It runs each time you leave the watch app after syncing, while your phone is still unlocked.</p></div>`)}
+  ${F('4. Connect Himbing',`<ol><li>Go back, paste your link under <b>Apple Health</b>, and tap <b>Connect</b>.</li><li>From then on Himbing checks every time you open it.</li></ol>`)}
+  ${F('If a night does not appear',`<ol><li>Is it in Apple Health → Browse → Sleep? If not, open the watch app and let it sync.</li>
+    <li>Run <b>Himbing sync</b> by hand in Shortcuts. An error about protected health data means the phone was locked.</li>
+    <li>Here, tap <b>Check now</b>.</li>
+    <li>No error but nothing arrives: <b>Health → profile picture → Apps → Shortcuts</b> and allow reading Sleep and energy.</li></ol>`)}`;
+}
+const TABS=[['tonight','Tonight',I.moon,vTonight],['energy','Energy',I.bolt,vEnergy],['log','Nights',I.bars,vLog],['sounds','Sounds',I.note,vSounds],['me','Me',I.me,vMe]];
+
+function sheet(){
+  const s=ui.sheet;if(!s)return '';
+  return `<div class="veil" data-act="veil"><div class="sheet"><h1 style="font-size:24px">${s.id?'Edit night':'Add a night'}</h1>
+    ${s.note?`<p>${s.note}</p>`:''}
+    <label class="f" for="sd">Morning you woke up</label><input id="sd" type="date" value="${s.date}" max="${dkey(new Date())}">
+    <div class="row"><div class="grow"><label class="f" for="sb">Fell asleep</label><input id="sb" type="time" value="${s.bed}"></div><div class="grow"><label class="f" for="sw">Woke up</label><input id="sw" type="time" value="${s.wake}"></div></div>
+    <div class="mt" style="margin-top:22px"><button class="btn" data-act="save-night">Save</button>
+    ${s.id?'<button class="link" data-act="del-night" style="color:var(--pink)">Delete this night</button>':''}<button class="link" data-act="close">Cancel</button></div></div></div>`;
+}
+function render(){
+  const keep=app.querySelector('.page'),y=keep?keep.scrollTop:0;
+  if(!S.onboarded)app.innerHTML=onboard();
+  else{const t=TABS.find(t=>t[0]===ui.tab);
+    app.innerHTML=`<div class="page" data-tab="${ui.wiz?'wiz'+S.wiz:ui.guide?'guide':t[0]}">${ui.wiz?vWiz():ui.guide?vGuide():t[3]()}</div><nav class="tabs">${TABS.map(x=>`<button ${x[0]===ui.tab?'aria-current="page"':''} class="tab ${x[0]===ui.tab?'on':''}" data-act="tab" data-v="${x[0]}">${x[2]}${x[1]}</button>`).join('')}</nav>${sheet()}`;
+    const pg=app.querySelector('.page');if(keep&&keep.dataset.tab===pg.dataset.tab)pg.scrollTop=y}
+}
+let tt,tel;function toast(m){if(!tel){tel=document.createElement('div');tel.className='toast';tel.setAttribute('role','status');document.body.appendChild(tel)}tel.textContent=m;clearTimeout(tt);tt=setTimeout(()=>{tel.remove();tel=null},2600)}
+
+/* ---- actions ---- */
+function openSheet(s,note){
+  if(s)ui.sheet={id:s.id,date:dkey(new Date(s.end)),bed:hhmm(s.start),wake:hhmm(s.end),note,fromWake:!!s.fromWake};
+  else{const t=tonight();ui.sheet={id:null,date:dkey(new Date()),bed:hhmm(t.bed),wake:S.wake}}
+  render();
+}
+const hhmm=ms=>{const d=new Date(ms);return pad(d.getHours())+':'+pad(d.getMinutes())};
+function overlaps(a,b,skip){return S.sleeps.some(s=>s.id!==skip&&a<s.end&&b>s.start)}
+const A={
+  'ob-next'(){
+    if(ui.ob===1){const v=document.getElementById('obname').value.trim();if(!v)return document.getElementById('obname').focus();S.name=v}
+    if(ui.ob===3){const v=document.getElementById('obwake').value;if(v)S.wake=v;S.onboarded=true;if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{})}
+    else ui.ob++;
+    save();render();
+  },
+  'ob-back'(){ui.ob--;render()},
+  'skip-install'(){ui.skipInstall=true;render()},
+  'wiz-open'(){ui.wiz=true;ui.guide=false;render();app.querySelector('.page').scrollTop=0},
+  'wiz-close'(){ui.wiz=false;render()},
+  'wiz-prev'(){S.wiz=Math.max(0,S.wiz-1);save();render()},
+  'wiz-next'(){
+    if(WIZ[S.wiz].link){
+      const v=(document.getElementById('wizurl').value||'').trim();
+      if(!LINK.test(v))return toast('That is not a Himbing link. It ends in /exec');
+      if(S.sync.url!==v)S.sync={url:v,last:0};ui.wizLink='';
+    }
+    S.wiz=Math.min(WIZ.length-1,S.wiz+1);save();render();app.querySelector('.page').scrollTop=0;sync();
+  },
+  async 'wiz-paste'(){
+    try{const t=(await navigator.clipboard.readText()).trim();ui.wizLink=t;render();if(!LINK.test(t))toast('That does not look like your link')}
+    catch(e){toast('Press and hold the box, then tap Paste')}
+  },
+  'wiz-health'(){location.href='x-apple-health://'},
+  async 'wiz-add'(){try{await navigator.clipboard.writeText(S.sync.url)}catch(e){}window.open(SHORTCUT_URL,'_blank')},
+  'wiz-run'(){location.href='shortcuts://run-shortcut?name='+encodeURIComponent('Himbing sync')},
+  'wiz-shortcuts'(){location.href='shortcuts://'},
+  'wiz-finish'(){S.wiz=0;ui.wiz=false;save();ui.tab='log';render();sync(true)},
+  guide(){ui.wiz=false;ui.guide=true;render();app.querySelector('.page').scrollTop=0},
+  'guide-back'(){ui.guide=false;render()},
+  async 'copy-script'(){
+    try{const t=await (await fetch('health-script.txt')).text();await navigator.clipboard.writeText(t);toast('Script copied')}
+    catch(e){toast('Could not copy. Try again while online.')}
+  },
+  need(el){S.need=+el.dataset.v;save();render()},
+  'need-'(){S.need=Math.max(6,S.need-.25);save();render()},
+  'need+'(){S.need=Math.min(10,S.need+.25);save();render()},
+  tab(el){ui.tab=el.dataset.v;ui.guide=false;ui.wiz=false;render();app.querySelector('.page').scrollTop=0},
+  sleep(){S.current={start:Date.now()};save();render()},
+  'cancel-sleep'(){if(!confirm('Cancel this sleep? The start time will be erased.'))return;S.current=null;save();render()},
+  wake(){
+    if(!S.current)return render();
+    const st=S.current.start,en=Date.now(),h=(en-st)/H;
+    if(h<10/60){S.current=null;save();render();return toast('Too short to count')}
+    // these two keep the start time until the corrected night is saved
+    if(h>16)return openSheet({id:null,fromWake:true,start:st,end:st+S.need*H},'That was over 16 hours, so the wake time was probably missed. Set when you really woke up.');
+    if(overlaps(st,en))return openSheet({id:null,fromWake:true,start:st,end:en},'This overlaps a night already in your log. Check the times.');
+    S.current=null;S.sleeps.push({id:String(st),start:st,end:en});const ok=save();render();if(ok)toast('Logged '+fmtD(h)+'. Good morning!');
+  },
+  add(){openSheet(null)},
+  edit(el){const s=S.sleeps.find(s=>s.id===el.dataset.id);if(s)openSheet(s)},
+  close(){ui.sheet=null;render()},
+  veil(el,ev){if(ev.target===el&&!ui.sheet.fromWake){ui.sheet=null;render()}},
+  'save-night'(){
+    const d=document.getElementById('sd').value,b=document.getElementById('sb').value,w=document.getElementById('sw').value;
+    if(!d||!b||!w)return toast('Fill in all three');
+    Object.assign(ui.sheet,{date:d,bed:b,wake:w});
+    const [Y,M,D]=d.split('-').map(Number),base=new Date(Y,M-1,D);
+    const end=atTime(base,w);let start=atTime(base,b);if(start>=end)start-=24*H;
+    if(end>Date.now()+60e3)return toast('That wake time is in the future');
+    if(end-start>16*H)return toast('That is over 16 hours. Check am and pm.');
+    if(overlaps(start,end,ui.sheet.id))return toast('Overlaps another night in your log');
+    if(ui.sheet.id){const s=S.sleeps.find(s=>s.id===ui.sheet.id);if(!s)return A.close();if(s.src==='health'){S.hidden=[...S.hidden,s.id].slice(-80);s.id=String(Date.now())}s.start=start;s.end=end;delete s.h;delete s.src} // an edited night is hers, Health will not overwrite it
+    else S.sleeps.push({id:String(Date.now()),start,end});
+    if(ui.sheet.fromWake)S.current=null;
+    ui.sheet=null;const ok=save();render();if(ok)toast('Saved '+fmtD((end-start)/H));
+  },
+  'del-night'(){if(!confirm('Delete this night?'))return;const g=S.sleeps.find(s=>s.id===ui.sheet.id);if(g&&g.src==='health')S.hidden=[...S.hidden,g.id].slice(-80);S.sleeps=S.sleeps.filter(s=>s.id!==ui.sheet.id);ui.sheet=null;save();render()},
+  backup(){
+    const blob=new Blob([JSON.stringify({...S,sync:undefined},null,1)],{type:'application/json'}),name='himbing-backup-'+dkey(new Date())+'.json';
+    const f=new File([blob],name,{type:'application/json'});
+    if(navigator.canShare&&navigator.canShare({files:[f]}))navigator.share({files:[f]}).catch(()=>{});
+    else{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5e3)}
+  },
+  restore(){document.getElementById('file').click()},
+  'sync-on'(){
+    const v=document.getElementById('synurl').value.trim();
+    if(!LINK.test(v))return toast('That is not the link from your Google Sheet');
+    S.sync={url:v,last:0};save();render();sync(true);
+  },
+  'sync-off'(){if(!confirm('Stop getting nights from Apple Health? Nights already here stay.'))return;S.sync={url:'',last:0};save();render()},
+  'sync-now'(){sync(true)},
+  snd(el){playSound(el.dataset.v)},
+  mins(el){ui.mins=+el.dataset.v;ui.stopAt=ui.snd&&ui.mins?Date.now()+ui.mins*60e3:0;render()}
+};
+app.addEventListener('click',ev=>{const el=ev.target.closest('[data-act]');if(el&&A[el.dataset.act])A[el.dataset.act](el,ev)});
+app.addEventListener('change',ev=>{
+  const el=ev.target;
+  if(el.dataset.chg==='wake'&&el.value){S.wake=el.value;save()}
+  if(el.dataset.chg==='name'){S.name=el.value.trim().slice(0,30);save();app.querySelector('.page h1').textContent=S.name||'You'}
+});
+app.addEventListener('input',ev=>{const k={sd:'date',sb:'bed',sw:'wake'}[ev.target.id];if(k&&ui.sheet)ui.sheet[k]=ev.target.value;if(ev.target.id==='wizurl')ui.wizLink=ev.target.value});
+document.getElementById('file').addEventListener('change',ev=>{
+  const el=ev.target;if(!el.files[0])return;
+  el.files[0].text().then(t=>{const d=JSON.parse(t);if(!d||!Array.isArray(d.sleeps))throw 0;
+    if(!confirm('Replace everything on this phone with the backup ('+d.sleeps.length+' nights)?'))return;
+    const keep=S.sync;S=Object.assign(def(),clean(d));if(!S.sync.url)S.sync=keep;S.onboarded=true;const ok=save();render();if(ok)toast('Backup restored')}).catch(()=>toast('That file is not a Himbing backup'));
+  el.value='';
+});
+
+/* ---- nights from Apple Health, by way of her own Google Sheet ---- */
+function parseHealth(lines){
+  const seg=[],bed=[];
+  for(const l of lines){
+    const p=String(l).split('|');if(p.length<3)continue;
+    const a=Date.parse(p[0].trim()),b=Date.parse(p[1].trim());
+    if(!isFinite(a)||!isFinite(b)||b<=a||b-a>24*H)continue;
+    const v=p.slice(2).join('|').toLowerCase();
+    if(/^\s*(active|resting)\b/.test(v)||/awake/.test(v))continue; // energy lines are not sleep
+    (/bed/.test(v)?bed:seg).push([a,b]);
+  }
+  const build=src=>{const out=[];let c=null;
+    for(const [a,b] of src.sort((x,y)=>x[0]-y[0])){
+      if(c&&a<=c.end+2*H){if(b>c.end){c.asleep+=b-Math.max(a,c.end);c.end=b}} // same night: gaps under two hours
+      else{c={start:a,end:b,asleep:b-a};out.push(c)}
+    }
+    return out};
+  // real asleep samples win; an "in bed" night is only used when the watch sent nothing for that night
+  const out=build(seg);
+  for(const b of build(bed))if(!out.some(c=>b.start<c.end&&b.end>c.start))out.push(b);
+  return out.filter(c=>c.asleep>=20*60e3&&c.end-c.start<=20*H).map(c=>({id:'h'+c.start,start:c.start,end:c.end,h:c.asleep/H,src:'health'}));
+}
+// Calories burned per day: lines like  start|end|active 412.5 kcal  (one total per day from the Shortcut)
+function parseEnergy(lines){
+  const m={};
+  for(const l of lines){
+    const p=String(l).split('|');if(p.length<3)continue;
+    const a=Date.parse(p[0].trim()),x=/^\s*(active|resting)\s+([\d.,]+)\s*(\S*)/i.exec(p.slice(2).join('|'));
+    if(!isFinite(a)||!x)continue;
+    let v=parseFloat(x[2].replace(/,(?=\d{3}(\D|$))/g,'').replace(',','.'));
+    if(/kj/i.test(x[3]))v/=4.184;
+    if(!isFinite(v)||v<0||v>20000)continue;
+    const k=dkey(new Date(a)),t=x[1][0].toLowerCase();
+    (m[k]=m[k]||{})[t]=Math.max(m[k][t]||0,v); // a day sent twice: the later, fuller total wins
+  }
+  return m;
+}
+function mergeEnergy(m){
+  for(const k in m){const e=S.energy[k]=S.energy[k]||{};for(const t in m[k])e[t]=Math.max(e[t]||0,m[k][t])}
+  for(const k of Object.keys(S.energy).sort().slice(0,-40))delete S.energy[k];
+}
+function mergeHealth(list){
+  const now=Date.now();let added=0;
+  for(const n of list){
+    if(n.end>now+5*60e3||n.start<now-20*24*H||S.hidden.includes(n.id))continue; // the sheet sends 23 days, so every night kept here arrives whole
+    if(S.sleeps.some(s=>s.src!=='health'&&n.start<s.end&&n.end>s.start))continue; // her own entry wins
+    const old=S.sleeps.filter(s=>s.src==='health'&&n.start<s.end&&n.end>s.start);
+    if(ui.sheet&&old.some(s=>s.id===ui.sheet.id))continue; // she has this night open; next check picks it up
+    if(old.length===1&&old[0].start===n.start&&old[0].end===n.end&&Math.abs(old[0].h-n.h)<.01)continue;
+    S.sleeps=S.sleeps.filter(s=>!old.includes(s));S.sleeps.push(n);
+    if(!old.length)added++;
+    if(S.current&&n.end-S.current.start>=3*H)S.current=null; // the watch already logged the night she started by hand
+  }
+  return added;
+}
+let syncing=false,lastTry=0;
+async function sync(force){
+  const u=S.sync.url;if(!u||syncing||(!force&&Date.now()-lastTry<5*60e3))return;
+  syncing=true;lastTry=Date.now();
+  try{
+    const r=await fetch(u,{cache:'no-store',redirect:'follow'}),j=await r.json();
+    if(!j||!Array.isArray(j.lines))throw 0;
+    if(S.sync.url!==u)return;
+    const n=mergeHealth(parseHealth(j.lines));mergeEnergy(parseEnergy(j.lines));S.sync.last=Date.now();save();
+    if(!ui.sheet&&!ui.guide&&!ui.wiz&&!(document.activeElement&&document.activeElement.matches('input')))render();
+    if(n)toast(n===1?'New night added from Health':n+' nights added from Health');
+    else if(force)toast('Up to date');
+  }catch(e){if(force)toast('Could not reach your Google Sheet')}
+  finally{syncing=false}
+}
+
+/* ---- sounds: made on the phone, no downloads ---- */
+const wavCache={};
+function makeWav(kind){
+  const sr=22050,N=sr*20,F=sr,x=new Float32Array(N+F);
+  let b0=0,b1=0,b2=0,last=0,lp=0;
+  for(let i=0;i<N+F;i++){
+    const w=Math.random()*2-1;
+    if(kind==='hum'||kind==='ocean'){last=(last+.02*w)/1.02;x[i]=last*3.5}
+    else if(kind==='rain'){b0=.99765*b0+w*.0990460;b1=.96300*b1+w*.2965164;b2=.57000*b2+w*1.0526913;x[i]=(b0+b1+b2+w*.1848)*.16}
+    else{lp+=.12*(w-lp);x[i]=lp*.9}
+  }
+  for(let i=0;i<F;i++){const u=i/F;x[i]=x[i]*Math.sqrt(u)+x[N+i]*Math.sqrt(1-u)} // seamless loop
+  let peak=0;
+  for(let i=0;i<N;i++){
+    if(kind==='ocean')x[i]*=.25+.75*Math.pow(.5-.5*Math.cos(2*Math.PI*i/(sr*10)),1.5);
+    if(kind==='air')x[i]*=.7+.3*Math.sin(2*Math.PI*i/(sr*20));
+    peak=Math.max(peak,Math.abs(x[i]));
+  }
+  const buf=new ArrayBuffer(44+N*2),v=new DataView(buf),str=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};
+  str(0,'RIFF');v.setUint32(4,36+N*2,true);str(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+  v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);str(36,'data');v.setUint32(40,N*2,true);
+  const g=.7/(peak||1);for(let i=0;i<N;i++)v.setInt16(44+i*2,Math.max(-1,Math.min(1,x[i]*g))*32767,true);
+  return URL.createObjectURL(new Blob([buf],{type:'audio/wav'}));
+}
+function stopSound(){au.pause();au.removeAttribute('src');au.load();ui.snd=null;ui.stopAt=0}
+function playSound(kind){
+  if(ui.snd===kind&&!au.paused){stopSound();return render()}
+  au.src=wavCache[kind]||(wavCache[kind]=makeWav(kind));au.volume=1;
+  ui.snd=kind;ui.stopAt=ui.mins?Date.now()+ui.mins*60e3:0;
+  au.play().catch(()=>{stopSound();render();toast('Could not play sound')});
+  if('mediaSession' in navigator){navigator.mediaSession.metadata=new MediaMetadata({title:SOUNDS.find(s=>s[0]===kind)[1],artist:'Himbing'});
+    navigator.mediaSession.setActionHandler('pause',()=>{stopSound();render()})}
+  render();
+}
+au.addEventListener('timeupdate',()=>{
+  if(!ui.stopAt)return;const left=ui.stopAt-Date.now();
+  if(left<=0){stopSound();if(ui.tab==='sounds')render()}else if(left<8000)au.volume=Math.max(0,left/8000);
+});
+au.addEventListener('pause',()=>{if(ui.snd&&!au.ended&&document.visibilityState==='visible'&&au.paused){ui.snd=null;ui.stopAt=0;if(ui.tab==='sounds')render()}});
+
+document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState==='visible')sync();
+  if(document.visibilityState==='visible'&&ui.snd&&au.paused){ui.snd=null;ui.stopAt=0}
+  if(document.visibilityState==='visible'&&!ui.sheet&&!ui.guide&&!ui.wiz&&!document.activeElement.matches('input'))render()}); // the guide keeps its open steps while she switches apps
+setInterval(()=>{if(S.onboarded&&!ui.sheet&&!ui.guide&&!ui.wiz&&(ui.tab==='tonight'||ui.tab==='energy')&&!document.activeElement.matches('input'))render()},60e3);
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+if(S.onboarded&&S.wiz>0){ui.wiz=true;ui.tab='me'}
+render();sync();
+</script>
+</body>
+</html>

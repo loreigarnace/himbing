@@ -1,0 +1,65 @@
+/**
+ * Himbing: private mailbox between the iPhone Shortcut and the Himbing app.
+ * Lives inside one Google Sheet in her own Google account.
+ *
+ * The Shortcut POSTs sleep samples from Apple Health, one per line:
+ *   2026-12-26T23:10:00+08:00|2026-12-27T06:40:00+08:00|Asleep
+ * The app GETs the last 23 days and works out the nights itself.
+ * The web app link is the only key. Keep it private.
+ */
+const TAB = 'Himbing data';
+const LINE = /^\d{4}-\d\d-\d\dT[^|]{5,30}\|\d{4}-\d\d-\d\dT[^|]{5,30}\|[^|]{1,40}$/;
+const KEEP_DAYS = 23; // the app keeps 20; the margin means a night never arrives cut in half
+
+function sheet_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sh = ss.getSheetByName(TAB);
+  if (!sh) {
+    sh = ss.insertSheet(TAB);
+    sh.getRange('A:A').setNumberFormat('@'); // plain text, never turned into dates
+    sh.getRange(1, 1).setValue('start|end|value (written by the Himbing shortcut)');
+  }
+  return sh;
+}
+
+function lines_(sh) {
+  const n = sh.getLastRow();
+  if (n < 2) return [];
+  return sh.getRange(2, 1, n - 1, 1).getValues().map(r => String(r[0])).filter(v => LINE.test(v));
+}
+
+function out_(o) {
+  return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function doPost(e) {
+  const raw = (e && e.parameter && e.parameter.d) || (e && e.postData && e.postData.contents) || '';
+  const incoming = String(raw).split(/\r?\n/).map(s => s.trim()).filter(s => LINE.test(s)).slice(0, 2000);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sh = sheet_();
+    const have = new Set(lines_(sh));
+    const fresh = [...new Set(incoming)].filter(s => !have.has(s));
+    if (fresh.length) {
+      const need = sh.getLastRow() + fresh.length, max = sh.getMaxRows();
+      if (need > max) sh.insertRowsAfter(max, need - max); // a new tab only has 1000 rows
+    }
+    if (fresh.length) sh.getRange(sh.getLastRow() + 1, 1, fresh.length, 1).setNumberFormat('@').setValues(fresh.map(s => [s]));
+    const rows = sh.getLastRow();
+    if (rows > 6000) sh.deleteRows(2, 2000); // oldest first; the app only reads recent nights
+    SpreadsheetApp.flush();
+    return out_({ ok: true, added: fresh.length });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function doGet() {
+  const since = Date.now() - KEEP_DAYS * 864e5;
+  const lines = lines_(sheet_()).filter(s => {
+    const t = Date.parse(s.split('|')[1]);
+    return isFinite(t) && t >= since;
+  });
+  return out_({ ok: true, lines: lines });
+}
