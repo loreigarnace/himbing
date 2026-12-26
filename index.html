@@ -23,7 +23,7 @@
 html,body{height:100%;margin:0}
 body{
   font-family:ui-rounded,"SF Pro Rounded","Nunito",system-ui,-apple-system,"Segoe UI",sans-serif;
-  color:var(--ink);background:#15104a;overscroll-behavior:none;-webkit-user-select:none;user-select:none;
+  color:var(--ink);background:#120d44;overscroll-behavior:none;-webkit-user-select:none;user-select:none;
   -webkit-font-smoothing:antialiased;
 }
 #sky{position:fixed;inset:0;z-index:0;
@@ -44,7 +44,7 @@ body{
   background:
    radial-gradient(120% 60% at 20% 100%,rgba(20,14,80,.9),transparent 70%),
    radial-gradient(90% 50% at 85% 92%,rgba(24,18,92,.85),transparent 70%)}
-#app{position:relative;z-index:1;height:100%;display:flex;flex-direction:column}
+#app{position:fixed;z-index:1;top:0;left:0;right:0;height:100vh;height:100lvh;display:flex;flex-direction:column}
 .page{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;margin-top:var(--st);padding:28px 24px 28px}
 h1{font-size:30px;line-height:1.15;margin:0 0 10px;font-weight:800;letter-spacing:-.2px}
 h2{font-size:17px;margin:0 0 4px;font-weight:700}
@@ -174,12 +174,13 @@ function clean(d){
   const u=d.sync&&typeof d.sync.url==='string'&&LINK.test(d.sync.url)?d.sync.url:'';
   o.sync={url:u,last:u&&isFinite(d.sync.last)?+d.sync.last:0};
   o.energy={};if(d.energy&&typeof d.energy==='object')for(const k of Object.keys(d.energy).filter(k=>/^\d{4}-\d\d-\d\d$/.test(k)).sort().slice(-40)){const e=d.energy[k]||{},x={};for(const t of ['a','r'])if(e[t]>=0&&e[t]<=20000)x[t]=+e[t];o.energy[k]=x}
+  if(isFinite(d.bk)&&d.bk>0)o.bk=+d.bk;
   o.wiz=d.wiz>=0&&d.wiz<=5?Math.floor(d.wiz):0;
   o.hidden=Array.isArray(d.hidden)?d.hidden.filter(x=>typeof x==='string').slice(-80):[];
   o.current=d.current&&isFinite(d.current.start)?{start:+d.current.start}:null;
   return o;
 }
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S));return true}catch(e){toast('Could not save. Storage is full.');return false}}
+function save(){queueBackup();try{localStorage.setItem(KEY,JSON.stringify(S));return true}catch(e){toast('Could not save. Storage is full.');return false}}
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
 const dkey=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
@@ -362,7 +363,7 @@ function vMe(){
     :`<p>Nights can arrive by themselves from your watch. This needs a one-time setup, and your sleep times are then also kept in your own Google Sheet.</p>
     <input id="synurl" type="text" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Your private link" placeholder="Paste your link" style="font-size:16px;font-weight:600;margin-bottom:12px">
     <div class="row"><button class="btn small" data-act="sync-on">Connect</button><button class="btn small ghost" data-act="wiz-open">Set it up</button></div>`}</div>
-  <div class="card"><div class="tag">Keep your log safe</div><p style="margin-bottom:12px">Save a backup file now and then, so a lost phone does not lose your log.</p>
+  <div class="card"><div class="tag">Keep your log safe</div><p style="margin-bottom:12px">${S.sync.url?'Backed up by itself to your Google Sheet'+(S.bk?', last on '+new Date(S.bk).toLocaleDateString(undefined,{month:'short',day:'numeric'})+' at '+fmtT(S.bk):'')+'. On a new phone, connect your link and it offers to bring everything back.':'Connect Apple Health above and your log backs itself up. Until then, save a backup file now and then.'}</p>
     <div class="row"><button class="btn small" data-act="backup">Save backup</button><button class="btn small ghost" data-act="restore">Restore</button></div></div>
   <div class="card fold"><details><summary>How sleep debt is worked out</summary><p>For each of the last 14 nights you logged, we take the sleep you need minus the sleep you got, then add them up. Extra sleep pays it back. Nights you did not log are left out. Under 5 hours is a good place to be.</p></details></div>
   <div class="card fold"><details><summary>How the energy times are worked out</summary><p>Most bodies follow a daily rhythm: groggy after waking, a morning peak, a dip in the afternoon, a second peak in the evening, then a window when sleep comes easily. We place these from your wake-up time and the sleep you need. High sleep debt lowers the whole curve. The times are an estimate, so trust how you feel.</p></details></div>
@@ -476,7 +477,7 @@ const A={
     if(WIZ[S.wiz].link){
       const v=(document.getElementById('wizurl').value||'').trim();
       if(!LINK.test(v))return toast('That is not a Himbing link. It ends in /exec');
-      if(S.sync.url!==v)S.sync={url:v,last:0};ui.wizLink='';
+      if(S.sync.url!==v){S.sync={url:v,last:0};offerRestore()}ui.wizLink='';
     }
     S.wiz=Math.min(WIZ.length-1,S.wiz+1);save();render();app.querySelector('.page').scrollTop=0;sync();
   },
@@ -538,7 +539,7 @@ const A={
   'sync-on'(){
     const v=document.getElementById('synurl').value.trim();
     if(!LINK.test(v))return toast('That is not the link from your Google Sheet');
-    S.sync={url:v,last:0};save();render();sync(true);
+    S.sync={url:v,last:0};save();render();sync(true);offerRestore();
   },
   'sync-off'(){if(!confirm('Stop getting nights from Apple Health? Nights already here stay.'))return;S.sync={url:'',last:0};save();render()},
   'sync-now'(){sync(true)},
@@ -634,6 +635,30 @@ async function sync(force){
   finally{syncing=false}
 }
 
+/* ---- automatic backup to her own Google Sheet (only when connected) ---- */
+let bkTimer=0,bkDirty=false;
+const backupBody=()=>new URLSearchParams({b:JSON.stringify({...S,sync:undefined,bk:undefined})});
+function queueBackup(){if(!S.sync||!S.sync.url||!S.onboarded)return;bkDirty=true;clearTimeout(bkTimer);bkTimer=setTimeout(sendBackup,15e3)}
+function sendBackup(){
+  if(!bkDirty||!S.sync.url)return;bkDirty=false;clearTimeout(bkTimer);
+  fetch(S.sync.url,{method:'POST',mode:'no-cors',body:backupBody(),keepalive:true})
+    .then(()=>{S.bk=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}).catch(()=>{bkDirty=true});
+}
+function flushBackup(){if(bkDirty&&S.sync.url&&navigator.sendBeacon&&navigator.sendBeacon(S.sync.url,backupBody())){bkDirty=false;clearTimeout(bkTimer)}}
+addEventListener('pagehide',flushBackup);
+// A new or wiped phone: offer what is in the sheet.
+async function offerRestore(){
+  if(S.sleeps.length||!S.sync.url)return;
+  try{
+    const j=await (await fetch(S.sync.url+'?b=1',{cache:'no-store'})).json(),d=j&&j.backup?JSON.parse(j.backup):null;
+    if(!d||!Array.isArray(d.sleeps)||!d.sleeps.length)return;
+    if(!confirm('Found your backup with '+d.sleeps.length+' nights. Bring it back?'))return;
+    const keep=S.sync,wiz=S.wiz;S=Object.assign(def(),clean(d));S.sync=keep;S.wiz=wiz;S.onboarded=true;
+    try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
+    if(!ui.wiz)render();toast('Backup restored');
+  }catch(e){}
+}
+
 /* ---- sounds: made on the phone, no downloads ---- */
 const wavCache={};
 function makeWav(kind){
@@ -675,7 +700,7 @@ au.addEventListener('timeupdate',()=>{
 au.addEventListener('pause',()=>{if(ui.snd&&!au.ended&&document.visibilityState==='visible'&&au.paused){ui.snd=null;ui.stopAt=0;if(ui.tab==='sounds')render()}});
 
 document.addEventListener('visibilitychange',()=>{
-  if(document.visibilityState==='visible')sync();
+  if(document.visibilityState==='visible')sync();else flushBackup();
   if(document.visibilityState==='visible'&&ui.snd&&au.paused){ui.snd=null;ui.stopAt=0}
   if(document.visibilityState==='visible'&&!ui.sheet&&!ui.guide&&!ui.wiz&&!document.activeElement.matches('input'))render()}); // the guide keeps its open steps while she switches apps
 setInterval(()=>{if(S.onboarded&&!ui.sheet&&!ui.guide&&!ui.wiz&&(ui.tab==='tonight'||ui.tab==='energy')&&!document.activeElement.matches('input'))render()},60e3);

@@ -9,6 +9,8 @@
  */
 const TAB = 'Himbing data';
 const LINE = /^\d{4}-\d\d-\d\dT[^|]{5,30}\|\d{4}-\d\d-\d\dT[^|]{5,30}\|[^|]{1,40}$/;
+const BACKUP = 'Himbing backup';
+const LOG = 'Himbing log';
 const KEEP_DAYS = 23; // the app keeps 20; the margin means a night never arrives cut in half
 
 function sheet_() {
@@ -32,9 +34,48 @@ function out_(o) {
   return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
 }
 
+function tab_(name) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  return ss.getSheetByName(name) || ss.insertSheet(name);
+}
+
+// The app's own backup (nights she typed in, settings). One copy, split over cells of 40,000 characters.
+function saveBackup_(json) {
+  JSON.parse(json); // refuse anything that is not JSON
+  const sh = tab_(BACKUP), parts = [];
+  for (let i = 0; i < json.length; i += 40000) parts.push([json.slice(i, i + 40000)]);
+  sh.clearContents();
+  sh.getRange(1, 1, parts.length, 1).setNumberFormat('@').setValues(parts);
+  sh.getRange(1, 2).setValue(new Date());
+}
+
+function readBackup_() {
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(BACKUP);
+  if (!sh || !sh.getLastRow()) return null;
+  return sh.getRange(1, 1, sh.getLastRow(), 1).getValues().map(r => String(r[0])).join('');
+}
+
+// One row per delivery from the Shortcut, so a failed setup can be read from the sheet.
+function log_(got, kept, added, sample) {
+  const sh = tab_(LOG);
+  sh.insertRowBefore(1);
+  sh.getRange(1, 1, 1, 5).setValues([[new Date(), got, kept, added, String(sample || '').slice(0, 200)]]);
+  if (sh.getLastRow() > 60) sh.deleteRows(61, sh.getLastRow() - 60);
+}
+
 function doPost(e) {
+  if (e && e.parameter && e.parameter.b) {
+    if (String(e.parameter.b).length > 2000000) return out_({ ok: false });
+    const lk = LockService.getScriptLock();
+    lk.waitLock(20000);
+    try { saveBackup_(String(e.parameter.b)); SpreadsheetApp.flush(); return out_({ ok: true, backup: true }); }
+    catch (err) { return out_({ ok: false }); }
+    finally { lk.releaseLock(); }
+  }
   const raw = (e && e.parameter && e.parameter.d) || (e && e.postData && e.postData.contents) || '';
-  const incoming = String(raw).split(/\r?\n/).map(s => s.trim()).filter(s => LINE.test(s)).slice(0, 2000);
+  const all = String(raw).split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+  const incoming = all.filter(s => LINE.test(s)).slice(0, 2000);
+  const rejected = all.find(s => !LINE.test(s));
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
@@ -48,6 +89,7 @@ function doPost(e) {
     if (fresh.length) sh.getRange(sh.getLastRow() + 1, 1, fresh.length, 1).setNumberFormat('@').setValues(fresh.map(s => [s]));
     const rows = sh.getLastRow();
     if (rows > 6000) sh.deleteRows(2, 2000); // oldest first; the app only reads recent nights
+    log_(all.length, incoming.length, fresh.length, rejected || all[0]);
     SpreadsheetApp.flush();
     return out_({ ok: true, added: fresh.length });
   } finally {
@@ -55,7 +97,12 @@ function doPost(e) {
   }
 }
 
-function doGet() {
+function doGet(e) {
+  if (e && e.parameter && e.parameter.b) return out_({ ok: true, backup: readBackup_() });
+  if (e && e.parameter && e.parameter.log) {
+    const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(LOG);
+    return out_({ ok: true, log: sh && sh.getLastRow() ? sh.getRange(1, 1, Math.min(20, sh.getLastRow()), 5).getValues() : [] });
+  }
   const since = Date.now() - KEEP_DAYS * 864e5;
   const lines = lines_(sheet_()).filter(s => {
     const t = Date.parse(s.split('|')[1]);
