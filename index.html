@@ -154,12 +154,19 @@ details p{font-size:14px}
 <input id="file" type="file" accept="application/json,.json" hidden>
 <script>
 'use strict';
-const H=3600e3, KEY='himbing.v1', VERSION=6;
+const H=3600e3, KEY='himbing.v1', VERSION=7;
 const app=document.getElementById('app'), au=document.getElementById('au');
 const def=()=>({v:1,onboarded:false,name:'',need:8,wake:'07:00',sleeps:[],current:null,sync:{url:'',last:0},hidden:[],energy:{},wiz:0});
-const LINK=/^https:\/\/script\.google\.com\/(?:macros|a\/macros\/[\w.-]+|a\/[\w.-]+\/macros)\/s\/[\w-]{20,}\/exec$/;
+// The shared Himbing mailbox. Not a secret: nothing is stored or returned without a person's private code.
+const HUB='https://script.google.com/macros/s/AKfycbwEzOepmRLYhUaTqsZImK4xY8gAEWnBIFFk721x6DnSs6iUK-Dutg2oT_zLZjfz_eQc/exec';
+const CODE=/^[a-z0-9]{20,40}$/;
+// Where a new person gets the shortcut. An iCloud link opens straight in Shortcuts.
+const SHORTCUT_URL='';
+const SC_NAME='Himbing';
+const linkFor=c=>HUB+'?k='+c, api=q=>S.sync.url+'&'+q;
+function newCode(){const a=crypto.getRandomValues(new Uint8Array(24));return Array.from(a,x=>'abcdefghijklmnopqrstuvwxyz0123456789'[x%36]).join('')}
 let S=load();
-let ui={tab:'tonight',ob:0,sheet:null,wiz:false,wizLink:'',guide:false,skipInstall:false,snd:null,stopAt:0,mins:30};
+let ui={tab:'tonight',ob:0,sheet:null,wiz:false,rx:null,guide:false,skipInstall:false,snd:null,stopAt:0,mins:30};
 
 function load(){
   try{const d=JSON.parse(localStorage.getItem(KEY)); return d&&typeof d==='object'?Object.assign(def(),clean(d)):def()}catch(e){return def()}
@@ -172,11 +179,14 @@ function clean(d){
   o.onboarded=!!d.onboarded;
   o.sleeps=Array.isArray(d.sleeps)?d.sleeps.filter(s=>s&&isFinite(s.start)&&isFinite(s.end)&&s.end>s.start&&s.end-s.start<=24*H)
     .map(s=>{const o={id:String(s.id||s.start),start:+s.start,end:+s.end};if(s.src==='health'){o.src='health';if(s.h>0&&s.h<=24)o.h=+s.h}return o}):[];
-  const u=d.sync&&typeof d.sync.url==='string'&&LINK.test(d.sync.url)?d.sync.url:'';
+  if(typeof d.code==='string'&&CODE.test(d.code))o.code=d.code;
+  const u=o.code&&d.sync&&d.sync.url===HUB+'?k='+o.code?d.sync.url:'';
+  if(!u&&d.sync&&d.sync.url)o.moved=true; // connected the old way: ask her to set up once more
+  if(d.moved===true)o.moved=true;
   o.sync={url:u,last:u&&isFinite(d.sync.last)?+d.sync.last:0};
   o.energy={};if(d.energy&&typeof d.energy==='object')for(const k of Object.keys(d.energy).filter(k=>/^\d{4}-\d\d-\d\d$/.test(k)).sort().slice(-40)){const e=d.energy[k]||{},x={};for(const t of ['a','r'])if(e[t]>=0&&e[t]<=20000)x[t]=+e[t];o.energy[k]=x}
   if(isFinite(d.bk)&&d.bk>0)o.bk=+d.bk;
-  o.wiz=d.wiz>=0&&d.wiz<=5?Math.floor(d.wiz):0;
+  o.wiz=u&&d.wiz>=0&&d.wiz<=4?Math.floor(d.wiz):0;
   o.hidden=Array.isArray(d.hidden)?d.hidden.filter(x=>typeof x==='string').slice(-80):[];
   o.current=d.current&&isFinite(d.current.start)?{start:+d.current.start}:null;
   return o;
@@ -360,12 +370,12 @@ function vMe(){
   <div class="card"><div class="tag">Usual wake-up time</div><input id="setwake" aria-label="Usual wake-up time" type="time" value="${S.wake}" data-chg="wake"></div>
   <div class="card"><div class="tag">Name</div><input id="setname" aria-label="Name" type="text" maxlength="30" value="${esc(S.name)}" data-chg="name" style="font-size:22px"></div>
   <div class="card"><div class="tag">Apple Health</div>${S.sync.url?`<p style="margin-bottom:12px">Connected. Nights from your watch arrive by themselves. ${S.sync.last?'Last checked '+new Date(S.sync.last).toLocaleDateString(undefined,{month:'short',day:'numeric'})+', '+fmtT(S.sync.last)+'.':'Not checked yet.'}</p>
-    <div class="row"><button class="btn small" data-act="sync-now">Check now</button><button class="btn small ghost" data-act="sync-off">Disconnect</button></div><button class="link" data-act="wiz-open" style="padding-bottom:0">Setup steps</button>`
-    :`<p>Nights can arrive by themselves from your watch. This needs a one-time setup, and your sleep times are then also kept in your own Google Sheet.</p>
-    <input id="synurl" type="text" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Your private link" placeholder="Paste your link" style="font-size:16px;font-weight:600;margin-bottom:12px">
-    <div class="row"><button class="btn small" data-act="sync-on">Connect</button><button class="btn small ghost" data-act="wiz-open">Set it up</button></div>`}</div>
-  <div class="card"><div class="tag">Keep your log safe</div><p style="margin-bottom:12px">${S.sync.url?'Backed up by itself to your Google Sheet'+(S.bk?', last on '+new Date(S.bk).toLocaleDateString(undefined,{month:'short',day:'numeric'})+' at '+fmtT(S.bk):'')+'. On a new phone, connect your link and it offers to bring everything back.':'Connect Apple Health above and your log backs itself up. Until then, save a backup file now and then.'}</p>
-    <div class="row"><button class="btn small" data-act="backup">Save backup</button><button class="btn small ghost" data-act="restore">Restore</button></div></div>
+    <div class="row"><button class="btn small" data-act="sync-now">Check now</button><button class="btn small ghost" data-act="wiz-open">Setup steps</button></div><button class="link" data-act="sync-off" style="padding-bottom:0">Disconnect</button>`
+    :`<p style="margin-bottom:12px">${S.moved?'Setup got simpler, so this needs doing one more time. It takes about 3 minutes.':'Let your nights and calories arrive by themselves from the Health app. About 3 minutes, one time, and the app walks you through it.'}</p>
+    <button class="btn small" data-act="wiz-open">Set it up</button>`}</div>
+  <div class="card"><div class="tag">Keep your log safe</div><p style="margin-bottom:12px">${S.sync.url?'Backed up by itself'+(S.bk?', last on '+new Date(S.bk).toLocaleDateString(undefined,{month:'short',day:'numeric'})+' at '+fmtT(S.bk):'')+'. For a new phone, copy your code first and keep it somewhere safe.':'Connect Apple Health above and your log backs itself up. Until then, save a backup file now and then.'}</p>
+    <div class="row"><button class="btn small" data-act="backup">Save backup</button><button class="btn small ghost" data-act="restore">Restore</button></div>
+    ${S.sync.url?'<button class="link" data-act="code-copy" style="padding-bottom:0">Copy my code</button>':'<button class="link" data-act="code-have" style="padding-bottom:0">I have a code from my old phone</button>'}</div>
   <div class="card fold"><details><summary>How sleep debt is worked out</summary><p>For each of the last 14 nights you logged, we take the sleep you need minus the sleep you got, then add them up. Extra sleep pays it back. Nights you did not log are left out. Under 5 hours is a good place to be.</p></details></div>
   <div class="card fold"><details><summary>How the energy times are worked out</summary><p>Most bodies follow a daily rhythm: groggy after waking, a morning peak, a dip in the afternoon, a second peak in the evening, then a window when sleep comes easily. We place these from your wake-up time and the sleep you need. High sleep debt lowers the whole curve. The times are an estimate, so trust how you feel.</p></details></div>
   <div class="card fold"><details><summary>Reminders and alarms</summary><p>This app cannot ring while it is closed. For a bedtime reminder and a wake-up alarm, open the Clock app, tap Alarms, and set a Sleep schedule with the times shown on the Tonight tab.</p></details></div>
@@ -373,66 +383,58 @@ function vMe(){
 }
 /* ---- tap-through setup: one job per screen, each with a button that opens the right place ---- */
 const WIZ=[
-  {t:'Check your watch reaches Apple Health',p:'Himbing reads your sleep from the Health app, so it has to be there first.',
-   btn:['Open Health','wiz-health'],todo:['Tap <b>Browse</b> at the bottom.','Tap <b>Sleep</b>.','You should see last night from your watch. Then come back here.'],
-   help:['My sleep is not there','In your watch app (for example Huawei Health): <b>Me → Privacy management → Data sharing and authorization → Apple Health</b>, allow Sleep. Then in Health: your <b>profile picture → Apps →</b> the watch app, turn Sleep on. Sync the watch and look again.']},
-  {t:'Paste your Himbing link',p:'This is the private link that was sent to you. It is where your phone drops off your sleep for this app to pick up.',link:true,
-   help:['I do not have a link','Someone can make one for you, or you can make your own: tap <b>Set it up from scratch</b> below.'],scratch:true},
-  {t:'Add the Himbing shortcut',p:'One small helper that reads Health and sends it to your link. It was sent to you as a file called Himbing sync.',
-   todo:['Open the <b>Himbing sync</b> file that was sent to you (in Messages, AirDrop or Files) and tap it.','Shortcuts opens. Tap <b>Add Shortcut</b>.','Come back here.'],
-   help:['It says it cannot be opened, or I have no file','Ask the person who set this up to send the file again by AirDrop or Messages. Or build it yourself: tap <b>Close</b>, then <b>Me → Apple Health → Set it up → Set it up from scratch</b>.']},
-  {t:'Run it once and allow it',p:'The first run asks for permission. After this it never asks again.',
-   btn:['Run it now','wiz-run'],todo:['Health asks what it may read: tap <b>Turn On All</b>, then <b>Allow</b>.','If asked to connect to <b>script.google.com</b>, tap <b>Always Allow</b>.','If asked to share health items, tap <b>Always Allow</b>.','Come back here.']},
-  {t:'Make it run by itself',p:'This is the last one, and the only one Apple will not let anyone do for you.',
-   btn:['Open Shortcuts','wiz-shortcuts'],todo:['Tap <b>Automation</b> at the bottom, then <b>+</b>.','Tap <b>App</b>.','Choose your watch app (for example <b>Huawei Health</b>) and tap Done.','Tick <b>Is Closed</b> only (untick Is Opened).','Choose <b>Run Immediately</b>, then tap <b>Next</b>.','Tap <b>Himbing sync</b>. Come back here.']},
-  {t:'All set',p:'From now on: sync your watch like you always do, and your night shows up here by itself.',done:true}
+  {t:'Check your sleep is in Health',p:'Himbing reads your nights from the Health app, so they have to be there first.',
+   btn:['Open Health','wiz-health'],todo:['Tap <b>Browse</b> (or the search icon) at the bottom.','Tap <b>Sleep</b>.','You should see last night there. Then come back here.'],
+   help:['My sleep is not there','Open the app your watch uses (for example Huawei Health): <b>Me → Privacy management → Data sharing and authorization → Apple Health</b>, and allow Sleep. Then in Health: your <b>profile picture → Apps →</b> the watch app, turn Sleep on. Sync the watch and look again. You can carry on with setup meanwhile.']},
+  {t:'Add the Himbing shortcut',p:'One small helper that reads Health and hands your nights to this app. It asks for your private code, which this button copies for you.',
+   btn:['Copy my code and get the shortcut','wiz-get'],code:true,todo:['Tap <b>Set Up Shortcut</b> (or Add Shortcut).','It asks for your Himbing code: <b>press and hold the empty box, then tap Paste</b>.','Tap <b>Add Shortcut</b>, then come back here.'],
+   help:['Nothing to paste, or I added it without the code','Come back here and tap <b>Copy my code</b>, then tap the big button again and add the shortcut once more. Choose <b>Replace</b> if it asks.']},
+  {t:'Run it once and say yes',p:'The first run asks for permission. After this it never asks again.',
+   btn:['Run it now','wiz-run'],rx:true,todo:['Health asks what it may read: tap <b>Turn On All</b>, then <b>Allow</b>.','If asked to connect to <b>script.google.com</b>, tap <b>Always Allow</b>.','If asked to share health items, tap <b>Always Allow</b>. It can ask twice.','Come back here and look at the box below.'],
+   help:['It shows an error, or nothing arrives','Run it again and keep your phone unlocked: Health is closed while the phone is locked. If it says it cannot share that much, open <b>Settings → Apps → Shortcuts → Advanced</b> and turn on <b>Allow Sharing Large Amounts of Data</b>. If you tapped Don\'t Allow: <b>Health → profile picture → Apps → Shortcuts → Turn On All</b>.']},
+  {t:'Make it run by itself',p:'The last one, and the only one Apple will not let an app do for you.',
+   btn:['Open Shortcuts','wiz-shortcuts'],todo:['Tap <b>Automation</b> at the bottom, then <b>+</b>.','Tap <b>App</b>.','Choose the app your watch syncs with (for example <b>Huawei Health</b>) and tap Done.','Tick <b>Is Closed</b> only (untick Is Opened).','Choose <b>Run Immediately</b>, then tap <b>Next</b>.','Tap <b>Himbing</b>. Come back here.'],
+   help:['I use an Apple Watch, or no watch app','Instead of App, tap <b>Time of Day</b>. Pick a time when you are usually awake and on your phone, like 9:00 am, <b>Daily</b>, <b>Run Immediately</b>, then pick Himbing. The phone has to be unlocked at that time for Health to open.']},
+  {t:'All set',p:'From now on your nights show up here by themselves. Nothing to remember.',done:true,rx:true}
 ];
+function rxCard(){
+  const r=ui.rx;
+  if(!r)return `<div class="card"><div class="tag">What your phone has sent</div><p>Checking…</p></div>`;
+  if(r.fail)return `<div class="card"><div class="tag">What your phone has sent</div><p style="margin-bottom:12px">Could not check. Are you online?</p><button class="btn small ghost" data-act="rx-check">Check again</button></div>`;
+  const row=(ok,t)=>`<p style="margin:0 0 8px;color:${ok?'#fff':'var(--soft)'}"><b>${ok?'✓':'…'}</b> ${t}</p>`;
+  return `<div class="card"><div class="tag">What your phone has sent</div>
+    ${row(r.energy,r.energy?'Calories arrived':r.ranE?'It ran, but Health had no calories to give':'No calories yet')}
+    ${row(r.sleep,r.sleep?'Sleep arrived: '+r.nights+(r.nights===1?' night':' nights'):r.ranS?'It ran, but Health had no sleep to give. Check step 1.':r.energy||r.ranE?'Sleep has not arrived. Run it again, phone unlocked.':'No sleep yet')}
+    ${!r.energy&&!r.sleep&&!r.ranE&&!r.ranS?'<p style="margin:0 0 12px">Nothing has arrived. Run the shortcut, wait for it to finish, then check again.</p>':''}
+    <button class="btn small ghost" data-act="rx-check">Check again</button></div>`;
+}
+async function rxCheck(){
+  if(!S.sync.url)return;
+  const u=S.sync.url;
+  try{
+    const [a,b]=await Promise.all([fetch(u,{cache:'no-store'}).then(r=>r.json()),fetch(api('log=1'),{cache:'no-store'}).then(r=>r.json()).catch(()=>({log:[]}))]);
+    if(!a||!Array.isArray(a.lines))throw 0;
+    if(S.sync.url!==u)return;
+    const en=a.lines.filter(l=>/\|(active|resting) /.test(l)).length,log=Array.isArray(b.log)?b.log:[];
+    const nights=parseHealth(a.lines).length;
+    mergeHealth(parseHealth(a.lines));mergeEnergy(parseEnergy(a.lines));S.sync.last=Date.now();save();
+    ui.rx={energy:en>0,sleep:a.lines.length-en>0,nights,ranE:log.some(r=>/himbing energy/.test(r[5])),ranS:log.some(r=>/himbing sleep/.test(r[5]))};
+  }catch(e){ui.rx={fail:true}}
+  if(ui.wiz&&WIZ[S.wiz].rx)render();
+}
 function vWiz(){
-  const i=S.wiz,w=WIZ[i],can=!w.link||LINK.test(ui.wizLink||S.sync.url);
+  const i=S.wiz,w=WIZ[i];
   return `<button class="back" data-act="wiz-close">‹ Close</button><div class="tag" style="margin:0">Step ${i+1} of ${WIZ.length}</div>
   <div class="steps">${WIZ.map((_,k)=>`<i class="${k<=i?'on':''}"></i>`).join('')}</div>
   <h1>${w.t}</h1><div class="sub">${w.p}</div>
-  ${w.link?`<div class="card"><input id="wizurl" type="text" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Your Himbing link" placeholder="Your link" value="${esc(ui.wizLink||S.sync.url)}" style="font-size:16px;font-weight:600;margin-bottom:12px"><button class="btn small" data-act="wiz-paste">Paste</button></div>`:''}
   ${w.btn?`<button class="btn" data-act="${w.btn[1]}" style="margin-bottom:18px">${w.btn[0]}</button>`:''}
   ${w.todo?`<div class="card"><div class="tag">Then do this</div><ol class="todo">${w.todo.map(x=>`<li>${x}</li>`).join('')}</ol></div>`:''}
+  ${w.code&&S.code?`<div class="card"><div class="tag">Your code</div><p style="word-break:break-all;color:#fff;font-weight:700;margin-bottom:12px">${S.code}</p><button class="btn small ghost" data-act="code-copy">Copy my code</button></div>`:''}
+  ${w.rx?rxCard():''}
   ${w.help?`<div class="card fold guide"><details><summary>${w.help[0]}</summary><div class="in"><p>${w.help[1]}</p></div></details></div>`:''}
-  ${w.done?`<div class="card center"><div class="big" style="margin-bottom:6px">${S.sleeps.filter(s=>s.src==='health').length} nights from Health so far</div><p>If that says 0, open your watch app, let it sync, close it, then tap Check now.</p></div><button class="btn" data-act="wiz-finish">Check now and finish</button>`
-    :`<button class="btn ${w.btn?'ghost':''}" data-act="wiz-next">${w.link?'Next':'Done, next step'}</button>`}
-  ${i>0?'<button class="link" data-act="wiz-prev">Back</button>':''}${w.scratch?'<button class="link" data-act="guide">Set it up from scratch</button>':''}`;
-}
-function vGuide(){
-  const F=(t,b,open)=>`<div class="card fold guide"><details ${open?'open':''}><summary>${t}</summary>${b}</details></div>`;
-  return `<button class="back" data-act="guide-back">‹ Back</button><h1>Nights from your watch</h1>
-  <div class="sub">A one-time setup, about 15 minutes. After it, you sync your watch as usual and the night shows up here.</div>
-  ${F('Before you start',`<ul><li>Open the Apple <b>Health</b> app, tap <b>Browse</b>, then <b>Sleep</b>. Last night from your watch should be there.</li>
-    <li>If it is not: in your watch's app (for example Huawei Health) go to <b>Me → Privacy management → Data sharing and authorization → Apple Health</b> and allow Sleep. Then in Apple Health tap your <b>profile picture → Apps</b>, pick the watch app and turn Sleep on.</li>
-    <li>You need a personal Gmail account. Step 1 is easier on a laptop.</li></ul>`,true)}
-  ${F('1. Your private Google Sheet',`<ol><li>Go to <code>sheets.new</code> and name the sheet <b>Himbing</b>.</li>
-    <li>Menu <b>Extensions → Apps Script</b>. Delete what is in the editor.</li>
-    <li>Paste the Himbing script (button below). Click <b>Untitled project</b>, rename it <b>Himbing</b>, and save.</li>
-    <li><b>Deploy → New deployment</b>. Click the gear and choose <b>Web app</b>. Execute as <b>Me</b>. Who has access: <b>Anyone</b>.</li>
-    <li>Press <b>Deploy</b>, then <b>Authorize access</b>. On the "Google hasn't verified this app" screen tap <b>Advanced → Go to Himbing (unsafe)</b>. It is your own script.</li>
-    <li>Copy the <b>Web app URL</b> ending in <code>/exec</code>. This is <b>your link</b>. Keep it private.</li></ol>
-    <div class="in"><button class="btn small" data-act="copy-script">Copy the script</button></div>`)}
-  ${F('2. The Shortcut on your iPhone',`<div class="in"><p>First: <b>Settings → Apps → Shortcuts → Advanced</b> and turn on <b>Allow Sharing Large Amounts of Data</b>. Then open <b>Shortcuts</b>, tap <b>+</b>, and name it <b>Himbing sync</b>.</p></div>
-    <ol><li><b>Find Health Samples</b>: Type is <b>Sleep</b>, Start Date <b>is in the last 3 days</b>, sorted by Start Date.</li>
-    <li><b>Repeat with Each</b>.</li>
-    <li>Inside it, <b>Text</b> with three variables and two bars: <code>Start Date|End Date|Value</code>. Tap Repeat Item to pick each one. For both dates choose <b>ISO 8601</b> with <b>Include ISO 8601 Time</b> on.</li>
-    <li>Still inside, <b>Add to Variable</b> named <code>Lines</code>.</li>
-    <li>After End Repeat, do steps 1 to 4 again with Type <b>Active Energy</b>, <b>Group By: Day</b>, and the text <code>Start Date|End Date|active Value Unit</code>.</li>
-    <li>And once more with Type <b>Resting Energy</b>, <b>Group By: Day</b>, and <code>Start Date|End Date|resting Value Unit</code>.</li>
-    <li><b>Combine Text</b>: <code>Lines</code> with <b>New Lines</b>.</li>
-    <li><b>Get Contents of URL</b>: URL is your link. Tap <b>Show More</b>. Method <b>POST</b>, Request Body <b>Form</b>, add a text field named <code>d</code> with <b>Combined Text</b>.</li>
-    <li>Press play once. Allow Health and <code>script.google.com</code> (<b>Always Allow</b>). Your Google Sheet should now show lines of dates.</li></ol>`)}
-  ${F('3. Make it run by itself',`<ol><li><b>Shortcuts → Automation → + → App</b>.</li>
-    <li>Choose your watch's app (for example Huawei Health) and tick <b>Is Closed</b> only.</li>
-    <li>Choose <b>Run Immediately</b>, then pick <b>Himbing sync</b>.</li></ol>
-    <div class="in"><p>It runs each time you leave the watch app after syncing, while your phone is still unlocked.</p></div>`)}
-  ${F('4. Connect Himbing',`<ol><li>Go back, paste your link under <b>Apple Health</b>, and tap <b>Connect</b>.</li><li>From then on Himbing checks every time you open it.</li></ol>`)}
-  ${F('If a night does not appear',`<ol><li>Is it in Apple Health → Browse → Sleep? If not, open the watch app and let it sync.</li>
-    <li>Run <b>Himbing sync</b> by hand in Shortcuts. An error about protected health data means the phone was locked.</li>
-    <li>Here, tap <b>Check now</b>.</li>
-    <li>No error but nothing arrives: <b>Health → profile picture → Apps → Shortcuts</b> and allow reading Sleep and energy.</li></ol>`)}`;
+  ${w.done?`<button class="btn" data-act="wiz-finish">Finish</button>`
+    :`<button class="btn ${w.btn?'ghost':''}" data-act="wiz-next">Done, next step</button>`}
+  ${i>0?'<button class="link" data-act="wiz-prev">Back</button>':''}`;
 }
 const TABS=[['tonight','Tonight',I.moon,vTonight],['energy','Energy',I.bolt,vEnergy],['log','Nights',I.bars,vLog],['sounds','Sounds',I.note,vSounds],['me','Me',I.me,vMe]];
 
@@ -449,7 +451,7 @@ function render(){
   const keep=app.querySelector('.page'),y=keep?keep.scrollTop:0;
   if(!S.onboarded)app.innerHTML=onboard();
   else{const t=TABS.find(t=>t[0]===ui.tab);
-    app.innerHTML=`<div class="page" data-tab="${ui.wiz?'wiz'+S.wiz:ui.guide?'guide':t[0]}">${ui.wiz?vWiz():ui.guide?vGuide():t[3]()}</div><nav class="tabs">${TABS.map(x=>`<button ${x[0]===ui.tab?'aria-current="page"':''} class="tab ${x[0]===ui.tab?'on':''}" data-act="tab" data-v="${x[0]}">${x[2]}${x[1]}</button>`).join('')}</nav>${sheet()}`;
+    app.innerHTML=`<div class="page" data-tab="${ui.wiz?'wiz'+S.wiz:ui.guide?'guide':t[0]}">${ui.wiz?vWiz():t[3]()}</div><nav class="tabs">${TABS.map(x=>`<button ${x[0]===ui.tab?'aria-current="page"':''} class="tab ${x[0]===ui.tab?'on':''}" data-act="tab" data-v="${x[0]}">${x[2]}${x[1]}</button>`).join('')}</nav>${sheet()}`;
     const pg=app.querySelector('.page');if(keep&&keep.dataset.tab===pg.dataset.tab)pg.scrollTop=y}
 }
 let tt,tel;function toast(m){if(!tel){tel=document.createElement('div');tel.className='toast';tel.setAttribute('role','status');document.body.appendChild(tel)}tel.textContent=m;clearTimeout(tt);tt=setTimeout(()=>{tel.remove();tel=null},2600)}
@@ -462,6 +464,11 @@ function openSheet(s,note){
 }
 const hhmm=ms=>{const d=new Date(ms);return pad(d.getHours())+':'+pad(d.getMinutes())};
 function overlaps(a,b,skip){return S.sleeps.some(s=>s.id!==skip&&a<s.end&&b>s.start)}
+function connect(c){S.code=c;delete S.moved;if(S.sync.url!==linkFor(c))S.sync={url:linkFor(c),last:0};save()}
+function copyText(t){
+  try{const ta=document.createElement('textarea');ta.value=t;ta.setAttribute('readonly','');ta.style.cssText='position:fixed;top:0;left:0;opacity:0;font-size:16px';document.body.appendChild(ta);ta.select();ta.setSelectionRange(0,t.length);document.execCommand('copy');ta.remove()}catch(e){}
+  try{navigator.clipboard.writeText(t).catch(()=>{})}catch(e){}
+}
 const A={
   'ob-next'(){
     if(ui.ob===1){const v=document.getElementById('obname').value.trim();if(!v)return document.getElementById('obname').focus();S.name=v}
@@ -471,31 +478,28 @@ const A={
   },
   'ob-back'(){ui.ob--;render()},
   'skip-install'(){ui.skipInstall=true;render()},
-  'wiz-open'(){ui.wiz=true;ui.guide=false;render();app.querySelector('.page').scrollTop=0},
+  'wiz-open'(){ui.wiz=true;ui.guide=false;ui.rx=null;render();app.querySelector('.page').scrollTop=0;if(WIZ[S.wiz].rx)rxCheck()},
   'wiz-close'(){ui.wiz=false;render()},
-  'wiz-prev'(){S.wiz=Math.max(0,S.wiz-1);save();render()},
+  'wiz-prev'(){S.wiz=Math.max(0,S.wiz-1);save();A['wiz-open']()},
   'wiz-next'(){
-    if(WIZ[S.wiz].link){
-      const v=(document.getElementById('wizurl').value||'').trim();
-      if(!LINK.test(v))return toast('That is not a Himbing link. It ends in /exec');
-      if(S.sync.url!==v){S.sync={url:v,last:0};offerRestore()}ui.wizLink='';
-    }
-    S.wiz=Math.min(WIZ.length-1,S.wiz+1);save();render();app.querySelector('.page').scrollTop=0;sync();
-  },
-  async 'wiz-paste'(){
-    try{const t=(await navigator.clipboard.readText()).trim();ui.wizLink=t;render();if(!LINK.test(t))toast('That does not look like your link')}
-    catch(e){toast('Press and hold the box, then tap Paste')}
+    if(S.wiz>=1&&!S.sync.url)return toast('Tap the big button first');
+    S.wiz=Math.min(WIZ.length-1,S.wiz+1);save();A['wiz-open']();
   },
   'wiz-health'(){location.href='x-apple-health://'},
-  'wiz-run'(){location.href='shortcuts://run-shortcut?name='+encodeURIComponent('Himbing sync')},
-  'wiz-shortcuts'(){location.href='shortcuts://'},
-  'wiz-finish'(){S.wiz=0;ui.wiz=false;save();ui.tab='log';render();sync(true)},
-  guide(){ui.wiz=false;ui.guide=true;render();app.querySelector('.page').scrollTop=0},
-  'guide-back'(){ui.guide=false;render()},
-  async 'copy-script'(){
-    try{const t=await (await fetch('health-script.txt')).text();await navigator.clipboard.writeText(t);toast('Script copied')}
-    catch(e){toast('Could not copy. Try again while online.')}
+  'wiz-get'(){
+    connect(S.code||newCode());copyText(S.code);render();
+    setTimeout(()=>{location.href=SHORTCUT_URL||'Himbing.shortcut'},350);
   },
+  'code-copy'(){if(!S.code)return;copyText(S.code);toast('Code copied')},
+  'code-have'(){
+    const c=(prompt('Paste the code from your old phone')||'').trim().toLowerCase();if(!c)return;
+    if(!CODE.test(c))return toast('That is not a Himbing code');
+    connect(c);render();offerRestore();sync(true);toast('Connected. Add the shortcut on this phone too.');
+  },
+  'wiz-run'(){ui.rx=null;location.href='shortcuts://run-shortcut?name='+encodeURIComponent(SC_NAME)},
+  'wiz-shortcuts'(){location.href='shortcuts://'},
+  'rx-check'(){ui.rx=null;render();rxCheck()},
+  'wiz-finish'(){S.wiz=0;ui.wiz=false;save();ui.tab='log';render();sync(true)},
   need(el){S.need=+el.dataset.v;save();render()},
   'need-'(){S.need=Math.max(6,S.need-.25);save();render()},
   'need+'(){S.need=Math.min(10,S.need+.25);save();render()},
@@ -531,18 +535,13 @@ const A={
   },
   'del-night'(){if(!confirm('Delete this night?'))return;const g=S.sleeps.find(s=>s.id===ui.sheet.id);if(g&&g.src==='health')S.hidden=[...S.hidden,g.id].slice(-80);S.sleeps=S.sleeps.filter(s=>s.id!==ui.sheet.id);ui.sheet=null;save();render()},
   backup(){
-    const blob=new Blob([JSON.stringify({...S,sync:undefined},null,1)],{type:'application/json'}),name='himbing-backup-'+dkey(new Date())+'.json';
+    const blob=new Blob([JSON.stringify({...S,sync:undefined,code:undefined,moved:undefined,wiz:undefined},null,1)],{type:'application/json'}),name='himbing-backup-'+dkey(new Date())+'.json';
     const f=new File([blob],name,{type:'application/json'});
     if(navigator.canShare&&navigator.canShare({files:[f]}))navigator.share({files:[f]}).catch(()=>{});
     else{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5e3)}
   },
   restore(){document.getElementById('file').click()},
-  'sync-on'(){
-    const v=document.getElementById('synurl').value.trim();
-    if(!LINK.test(v))return toast('That is not the link from your Google Sheet');
-    S.sync={url:v,last:0};save();render();sync(true);offerRestore();
-  },
-  'sync-off'(){if(!confirm('Stop getting nights from Apple Health? Nights already here stay.'))return;S.sync={url:'',last:0};save();render()},
+  'sync-off'(){if(!confirm('Stop getting nights from Apple Health? Nights already here stay.'))return;S.sync={url:'',last:0};S.wiz=0;save();render()},
   'sync-now'(){sync(true)},
   snd(el){playSound(el.dataset.v)},
   mins(el){ui.mins=+el.dataset.v;ui.stopAt=ui.snd&&ui.mins?Date.now()+ui.mins*60e3:0;render()}
@@ -553,12 +552,12 @@ app.addEventListener('change',ev=>{
   if(el.dataset.chg==='wake'&&el.value){S.wake=el.value;save()}
   if(el.dataset.chg==='name'){S.name=el.value.trim().slice(0,30);save();app.querySelector('.page h1').textContent=S.name||'You'}
 });
-app.addEventListener('input',ev=>{const k={sd:'date',sb:'bed',sw:'wake'}[ev.target.id];if(k&&ui.sheet)ui.sheet[k]=ev.target.value;if(ev.target.id==='wizurl')ui.wizLink=ev.target.value});
+app.addEventListener('input',ev=>{const k={sd:'date',sb:'bed',sw:'wake'}[ev.target.id];if(k&&ui.sheet)ui.sheet[k]=ev.target.value});
 document.getElementById('file').addEventListener('change',ev=>{
   const el=ev.target;if(!el.files[0])return;
   el.files[0].text().then(t=>{const d=JSON.parse(t);if(!d||!Array.isArray(d.sleeps))throw 0;
     if(!confirm('Replace everything on this phone with the backup ('+d.sleeps.length+' nights)?'))return;
-    const keep=S.sync;S=Object.assign(def(),clean(d));if(!S.sync.url)S.sync=keep;S.onboarded=true;const ok=save();render();if(ok)toast('Backup restored')}).catch(()=>toast('That file is not a Himbing backup'));
+    const keep=S.sync,code=S.code;S=Object.assign(def(),clean(d));delete S.moved;S.code=code;S.sync=keep;S.onboarded=true;const ok=save();render();if(ok)toast('Backup restored')}).catch(()=>toast('That file is not a Himbing backup'));
   el.value='';
 });
 
@@ -632,13 +631,13 @@ async function sync(force){
     if(!ui.sheet&&!ui.guide&&!ui.wiz&&!(document.activeElement&&document.activeElement.matches('input')))render();
     if(n)toast(n===1?'New night added from Health':n+' nights added from Health');
     else if(force)toast('Up to date');
-  }catch(e){if(force)toast('Could not reach your Google Sheet')}
+  }catch(e){if(force)toast('Could not check. Are you online?')}
   finally{syncing=false}
 }
 
 /* ---- automatic backup to her own Google Sheet (only when connected) ---- */
 let bkTimer=0,bkDirty=false;
-const backupBody=()=>new URLSearchParams({b:JSON.stringify({...S,sync:undefined,bk:undefined})});
+const backupBody=()=>new URLSearchParams({b:JSON.stringify({...S,sync:undefined,bk:undefined,code:undefined,moved:undefined,wiz:undefined})});
 function queueBackup(){if(!S.sync||!S.sync.url||!S.onboarded)return;bkDirty=true;clearTimeout(bkTimer);bkTimer=setTimeout(sendBackup,15e3)}
 function sendBackup(){
   if(!bkDirty||!S.sync.url)return;bkDirty=false;clearTimeout(bkTimer);
@@ -651,10 +650,10 @@ addEventListener('pagehide',flushBackup);
 async function offerRestore(){
   if(S.sleeps.length||!S.sync.url)return;
   try{
-    const j=await (await fetch(S.sync.url+'?b=1',{cache:'no-store'})).json(),d=j&&j.backup?JSON.parse(j.backup):null;
+    const j=await (await fetch(api('b=1'),{cache:'no-store'})).json(),d=j&&j.backup?JSON.parse(j.backup):null;
     if(!d||!Array.isArray(d.sleeps)||!d.sleeps.length)return;
     if(!confirm('Found your backup with '+d.sleeps.length+' nights. Bring it back?'))return;
-    const keep=S.sync,wiz=S.wiz;S=Object.assign(def(),clean(d));S.sync=keep;S.wiz=wiz;S.onboarded=true;
+    const keep=S.sync,wiz=S.wiz,code=S.code;S=Object.assign(def(),clean(d));delete S.moved;S.code=code;S.sync=keep;S.wiz=wiz;S.onboarded=true;
     try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
     if(!ui.wiz)render();toast('Backup restored');
   }catch(e){}
@@ -701,7 +700,7 @@ au.addEventListener('timeupdate',()=>{
 au.addEventListener('pause',()=>{if(ui.snd&&!au.ended&&document.visibilityState==='visible'&&au.paused){ui.snd=null;ui.stopAt=0;if(ui.tab==='sounds')render()}});
 
 document.addEventListener('visibilitychange',()=>{
-  if(document.visibilityState==='visible')sync();else flushBackup();
+  if(document.visibilityState==='visible'){sync();if(ui.wiz&&WIZ[S.wiz].rx){ui.rx=null;render();setTimeout(rxCheck,1500)}}else flushBackup();
   if(document.visibilityState==='visible'&&ui.snd&&au.paused){ui.snd=null;ui.stopAt=0}
   if(document.visibilityState==='visible'&&!ui.sheet&&!ui.guide&&!ui.wiz&&!document.activeElement.matches('input'))render()}); // the guide keeps its open steps while she switches apps
 setInterval(()=>{if(S.onboarded&&!ui.sheet&&!ui.guide&&!ui.wiz&&(ui.tab==='tonight'||ui.tab==='energy')&&!document.activeElement.matches('input'))render()},60e3);
@@ -711,7 +710,7 @@ if('serviceWorker' in navigator&&location.protocol==='https:'){
   navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!reloaded&&!ui.sheet&&!ui.snd){reloaded=true;location.reload()}});
   navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{r.update().catch(()=>{});document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')r.update().catch(()=>{})})}).catch(()=>{});
 }
-if(S.onboarded&&S.wiz>0){ui.wiz=true;ui.tab='me'}
+if(S.onboarded&&S.wiz>0){ui.wiz=true;ui.tab='me';if(WIZ[S.wiz].rx)rxCheck()}
 render();sync();
 </script>
 </body>
