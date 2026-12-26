@@ -154,7 +154,7 @@ details p{font-size:14px}
 <input id="file" type="file" accept="application/json,.json" hidden>
 <script>
 'use strict';
-const H=3600e3, KEY='himbing.v1', VERSION=10;
+const H=3600e3, KEY='himbing.v1', VERSION=11;
 const app=document.getElementById('app'), au=document.getElementById('au');
 const def=()=>({v:1,onboarded:false,name:'',need:8,wake:'07:00',sleeps:[],current:null,sync:{url:'',last:0},hidden:[],energy:{},wiz:0});
 // The shared Himbing mailbox. Not a secret: nothing is stored or returned without a person's private code.
@@ -396,8 +396,8 @@ const WIZ=[
    help:['It shows an error, or nothing arrives','Run it again and keep your phone unlocked: Health is closed while the phone is locked. If it says it cannot share that much, open <b>Settings → Apps → Shortcuts → Advanced</b> and turn on <b>Allow Sharing Large Amounts of Data</b>. If you tapped Don\'t Allow: <b>Health → profile picture → Apps → Shortcuts → Turn On All</b>.']},
   {t:'Make it run by itself',p:'The last one, and the only one Apple will not let an app do for you. First, which watch do you wear?',pick:true,
    btn:['Open Shortcuts','wiz-shortcuts'],
-   todos:{apple:['Tap <b>Automation</b> at the bottom, then <b>+</b>.','Tap <b>App</b>.','Choose an app you open every morning, like <b>Messenger</b> or <b>Instagram</b>, and tap Done.','Tick <b>Is Opened</b> only (untick Is Closed).','Choose <b>Run Immediately</b>, then tap <b>Next</b>.','Tap <b>Himbing</b>. Come back here.'],
-     other:['Tap <b>Automation</b> at the bottom, then <b>+</b>.','Tap <b>App</b>.','Choose the app your watch syncs with (for example <b>Huawei Health</b>) and tap Done.','Tick <b>Is Closed</b> only (untick Is Opened).','Choose <b>Run Immediately</b>, then tap <b>Next</b>.','Tap <b>Himbing</b>. Come back here.']},
+   todos:{apple:['At the very bottom of Shortcuts there are tabs. Tap the one called <b>Automation</b> first. (If you see "What do you want your shortcut to do?", tap the back arrow: that is the wrong +.)','Now tap <b>+</b> at the top (or <b>New Automation</b>).','Scroll the list and tap <b>App</b>.','Choose an app you open every morning, like <b>Messenger</b> or <b>Instagram</b>, and tap Done.','Tick <b>Is Opened</b> only (untick Is Closed).','Choose <b>Run Immediately</b>, then tap <b>Next</b>.','Tap <b>Himbing</b>. Come back here.'],
+     other:['At the very bottom of Shortcuts there are tabs. Tap the one called <b>Automation</b> first. (If you see "What do you want your shortcut to do?", tap the back arrow: that is the wrong +.)','Now tap <b>+</b> at the top (or <b>New Automation</b>).','Scroll the list and tap <b>App</b>.','Choose the app your watch syncs with (for example <b>Huawei Health</b>) and tap Done.','Tick <b>Is Closed</b> only (untick Is Opened).','Choose <b>Run Immediately</b>, then tap <b>Next</b>.','Tap <b>Himbing</b>. Come back here.']},
    helps:{apple:['Why an app I open every morning?','Your Apple Watch puts your sleep into Health by itself, so nothing needs syncing. The helper only has to run once your phone is unlocked in the morning, and opening an app you use daily is the surest sign of that. It takes a second and you will not see it.'],
      other:['Why when the watch app closes?','Your night reaches Health when you open the watch app and it syncs. The helper runs right after, when you leave that app, while your phone is still unlocked.']}},
   {t:'All set',p:'From now on your nights show up here by themselves. Nothing to remember.',done:true,rx:true}
