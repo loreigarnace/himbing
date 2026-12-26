@@ -154,7 +154,7 @@ details p{font-size:14px}
 <input id="file" type="file" accept="application/json,.json" hidden>
 <script>
 'use strict';
-const H=3600e3, KEY='himbing.v1', VERSION=11;
+const H=3600e3, KEY='himbing.v1', VERSION=12;
 const app=document.getElementById('app'), au=document.getElementById('au');
 const def=()=>({v:1,onboarded:false,name:'',need:8,wake:'07:00',sleeps:[],current:null,sync:{url:'',last:0},hidden:[],energy:{},wiz:0});
 // The shared Himbing mailbox. Not a secret: nothing is stored or returned without a person's private code.
@@ -177,6 +177,8 @@ function clean(d){
   if(typeof d.need==='number'&&d.need>=5&&d.need<=11)o.need=d.need;
   if(typeof d.wake==='string'&&/^\d\d:\d\d$/.test(d.wake))o.wake=d.wake;
   o.onboarded=!!d.onboarded;
+  o.own={need:!!(d.own&&d.own.need),wake:!!(d.own&&d.own.wake)};
+  if(isFinite(d.past)&&d.past>0)o.past=+d.past;if(d.pastDone===true)o.pastDone=true;
   o.sleeps=Array.isArray(d.sleeps)?d.sleeps.filter(s=>s&&isFinite(s.start)&&isFinite(s.end)&&s.end>s.start&&s.end-s.start<=24*H)
     .map(s=>{const o={id:String(s.id||s.start),start:+s.start,end:+s.end};if(s.src==='health'){o.src='health';if(s.h>0&&s.h<=24)o.h=+s.h}return o}):[];
   if(typeof d.code==='string'&&CODE.test(d.code))o.code=d.code;
@@ -193,7 +195,7 @@ function clean(d){
   o.current=d.current&&isFinite(d.current.start)?{start:+d.current.start}:null;
   return o;
 }
-function save(){queueBackup();try{localStorage.setItem(KEY,JSON.stringify(S));return true}catch(e){toast('Could not save. Storage is full.');return false}}
+function save(){learn();queueBackup();try{localStorage.setItem(KEY,JSON.stringify(S));return true}catch(e){toast('Could not save. Storage is full.');return false}}
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
 const dkey=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
@@ -205,6 +207,37 @@ function atTime(date,str){const d=new Date(date);d.setHours(0,hm(str),0,0);retur
 function lastDays(n){const t=new Date(),a=[];for(let i=n-1;i>=0;i--)a.push(new Date(t.getFullYear(),t.getMonth(),t.getDate()-i));return a}
 const dur=s=>s.h!=null?s.h:(s.end-s.start)/H; // nights from Health carry time asleep, without the awake gaps
 function totals(){const m={};for(const s of S.sleeps){const k=sleepDay(s);m[k]=(m[k]||0)+dur(s)}return m}
+
+/* ---- learned from her own nights: used by default, unless she set her own in Me ---- */
+const LEARN_NEED=14, LEARN_WAKE=5;
+const r15=x=>Math.round(x*4)/4;
+function learned(){
+  const now=Date.now(),m={},main={};
+  for(const s of S.sleeps){
+    if(s.end<now-90*24*H||s.end>now)continue;
+    const k=sleepDay(s);m[k]=(m[k]||0)+dur(s);
+    if(!main[k]||dur(s)>dur(main[k]))main[k]=s;
+  }
+  const days=Object.keys(m).filter(k=>m[k]>=3&&m[k]<=16).sort(),v=days.map(k=>m[k]).sort((a,b)=>a-b),o={nights:v.length};
+  if(v.length>=LEARN_NEED){
+    // People rarely sleep more than they need and often less, so the need sits toward the longer nights:
+    // the higher of the average and the 70th percentile, kept inside the 7 to 9 hours adults need.
+    const avg=v.reduce((a,b)=>a+b,0)/v.length,p70=v[Math.min(v.length-1,Math.floor(v.length*.7))];
+    o.need=Math.min(9,Math.max(7,r15(Math.max(avg,p70))));o.avg=avg;
+  }
+  // usual wake-up: the middle one of the last 30 mornings (main sleep of each day, naps left out)
+  const w=days.slice(-30).map(k=>main[k]).filter(s=>dur(s)>=3).map(s=>{const d=new Date(s.end);return d.getHours()*60+d.getMinutes()}).sort((a,b)=>a-b);
+  if(w.length>=LEARN_WAKE){const mid=Math.round(w[Math.floor(w.length/2)]/15)*15%1440;o.wake=pad(Math.floor(mid/60))+':'+pad(mid%60);o.mornings=w.length}
+  return o;
+}
+function learn(){
+  if(!S.own)S.own={};
+  const L=learned();
+  if(L.need&&!S.own.need)S.need=L.need;
+  if(L.wake&&!S.own.wake)S.wake=L.wake;
+  return L;
+}
+function fmtW(str){const [h,m]=str.split(':').map(Number);return (h%12||12)+':'+pad(m)+' '+(h<12?'am':'pm')}
 
 /* ---- the sleep maths ---- */
 function debt(){
@@ -300,9 +333,9 @@ function onboard(){
   let body='';
   if(ui.ob===1)body=`<h1>Welcome to Himbing!</h1><div class="sub">What do your friends call you?</div>
     <input class="name" id="obname" type="text" maxlength="30" placeholder="Your name" autocomplete="off" value="${esc(S.name)}">`;
-  if(ui.ob===2)body=`<h1>${esc(S.name||'Hi')}, how much sleep makes you feel your best?</h1><div class="sub">You can change this any time.</div>`+
+  if(ui.ob===2)body=`<h1>${esc(S.name||'Hi')}, how much sleep makes you feel your best?</h1><div class="sub">A starting guess. Himbing learns it from your real nights.</div>`+
     NEEDS.map(n=>`<button aria-pressed="${S.need===n[0]}" class="opt ${S.need===n[0]?'on':''}" data-act="need" data-v="${n[0]}"><span class="dot">${I.moon}</span><span>${n[1]}${n[2]?`<small>${n[2]}</small>`:''}</span>${I.check}</button>`).join('');
-  if(ui.ob===3)body=`<h1>What time do you usually wake up?</h1><div class="sub">Your bedtime and energy times are worked out from this.</div>
+  if(ui.ob===3)body=`<h1>What time do you usually wake up?</h1><div class="sub">A starting guess for your bedtime and energy times. Himbing learns it from your mornings.</div>
     <div class="card"><input id="obwake" aria-label="Usual wake-up time" type="time" value="${S.wake}" style="text-align:center;border:0;font-size:40px"></div>
     <p class="center">Nothing leaves this phone. Your sleep log stays with you.</p>`;
   return `<div class="page">${body}</div><div class="foot"><button class="btn" data-act="ob-next">${ui.ob===3?'Start':'Continue'}</button>${ui.ob>1?'<button class="link" data-act="ob-back">Back</button>':''}</div>`;
@@ -366,10 +399,25 @@ function vSounds(){
   <div class="snd">${SOUNDS.map(s=>`<button aria-pressed="${ui.snd===s[0]}" class="tile ${ui.snd===s[0]?'on':''}" data-act="snd" data-v="${s[0]}"><span class="dot">${s[2]}</span>${s[1]}</button>`).join('')}</div>
   <div class="tag">Stop after</div><div class="chips">${[[15,'15 min'],[30,'30 min'],[60,'1 hour'],[0,'Keep playing']].map(c=>`<button aria-pressed="${ui.mins===c[0]}" class="chip ${ui.mins===c[0]?'on':''}" data-act="mins" data-v="${c[0]}">${c[1]}</button>`).join('')}</div>`;
 }
+function meLearn(){
+  const L=learned(),left=n=>n+' more '+(n===1?'night':'nights');
+  const need=!S.own.need&&L.need
+    ?`<div class="big" style="margin-bottom:6px">${fmtD(S.need)}</div><p style="margin-bottom:12px">Learned from your last ${L.nights} nights. You average ${fmtD(L.avg)}, and your fuller nights show what your body takes when it can.</p><button class="btn small ghost" data-act="own-need">Set my own</button>`
+    :`<div class="step"><button data-act="need-" aria-label="Less">−</button><b>${fmtD(S.need)}</b><button data-act="need+" aria-label="More">+</button></div>
+      <p style="margin:12px 0 0">${S.own.need?(L.need?`Set by you. Your nights suggest ${fmtD(L.need)}.`:'Set by you.'):`A starting guess. Himbing learns this from your sleep after ${left(LEARN_NEED-L.nights)}.`}</p>
+      ${S.own.need&&L.need?'<button class="link" data-act="learn-need" style="padding-bottom:0">Use what Himbing learned</button>':''}`;
+  const wake=!S.own.wake&&L.wake
+    ?`<div class="big" style="margin-bottom:6px">${fmtW(S.wake)}</div><p style="margin-bottom:12px">Learned from your last ${L.mornings} mornings. It follows you if your mornings shift.</p><button class="btn small ghost" data-act="own-wake">Set my own</button>`
+    :`<input id="setwake" aria-label="Usual wake-up time" type="time" value="${S.wake}" data-chg="wake">
+      <p style="margin:12px 0 0">${S.own.wake?(L.wake?`Set by you. Your mornings suggest ${fmtW(L.wake)}.`:'Set by you.'):`A starting guess. Himbing learns this after ${left(LEARN_WAKE-L.nights)}.`}</p>
+      ${S.own.wake&&L.wake?'<button class="link" data-act="learn-wake" style="padding-bottom:0">Use what Himbing learned</button>':''}`;
+  return `<div class="card"><div class="tag">Sleep I need each night</div>${need}</div>
+  <div class="card"><div class="tag">Usual wake-up time</div>${wake}</div>
+  ${S.sync.url&&!S.pastDone?`<div class="card"><div class="tag">Bring in your past nights</div><p style="margin-bottom:12px">${ui.pastBusy?'Waiting for your phone to send them. This can take a minute or two…':'One tap brings in up to 3 months of sleep from Health, so Himbing knows your real sleep need and wake-up time from day one.'}</p>${ui.pastBusy?'':'<button class="btn small" data-act="past">Bring in 3 months</button>'}</div>`:''}`;
+}
 function vMe(){
   return `<h1>${esc(S.name||'You')}</h1><div class="sub">Your settings</div>
-  <div class="card"><div class="tag">Sleep I need each night</div><div class="step"><button data-act="need-" aria-label="Less">−</button><b>${fmtD(S.need)}</b><button data-act="need+" aria-label="More">+</button></div></div>
-  <div class="card"><div class="tag">Usual wake-up time</div><input id="setwake" aria-label="Usual wake-up time" type="time" value="${S.wake}" data-chg="wake"></div>
+  ${meLearn()}
   <div class="card"><div class="tag">Name</div><input id="setname" aria-label="Name" type="text" maxlength="30" value="${esc(S.name)}" data-chg="name" style="font-size:22px"></div>
   <div class="card"><div class="tag">Apple Health</div>${S.sync.url?`<p style="margin-bottom:12px">Connected. Nights from your watch arrive by themselves. ${S.sync.last?'Last checked '+new Date(S.sync.last).toLocaleDateString(undefined,{month:'short',day:'numeric'})+', '+fmtT(S.sync.last)+'.':'Not checked yet.'}</p>
     <div class="row"><button class="btn small" data-act="sync-now">Check now</button><button class="btn small ghost" data-act="wiz-open">Setup steps</button></div><button class="link" data-act="sync-off" style="padding-bottom:0">Disconnect</button>`
@@ -438,6 +486,7 @@ function vWiz(){
   ${w.code&&S.code?`<div class="card"><div class="tag">Your code</div><p style="word-break:break-all;color:#fff;font-weight:700;margin-bottom:12px">${S.code}</p><button class="btn small ghost" data-act="code-copy">Copy my code</button></div>`:''}
   ${w.rx?rxCard():''}
   ${w.help?`<div class="card fold guide"><details><summary>${w.help[0]}</summary><div class="in"><p>${w.help[1]}</p></div></details></div>`:''}
+  ${w.done&&!S.pastDone?`<div class="card"><div class="tag">One more good thing</div><p style="margin-bottom:12px">${ui.pastBusy?'Waiting for your phone to send your past nights. This can take a minute or two…':'Bring in up to 3 months of past sleep, so your sleep need and wake-up time are learned from your real nights right away.'}</p>${ui.pastBusy?'':'<button class="btn small" data-act="past">Bring in 3 months</button>'}</div>`:''}
   ${w.done?`<button class="btn" data-act="wiz-finish">Finish</button>`
     :w.pick&&!k?'':`<button class="btn ${w.btn?'ghost':''}" data-act="wiz-next">Done, next step</button>`}
   ${i>0?'<button class="link" data-act="wiz-prev">Back</button>':''}`;
@@ -509,8 +558,15 @@ const A={
   'rx-check'(){ui.rx=null;render();rxCheck()},
   'wiz-finish'(){S.wiz=0;ui.wiz=false;save();ui.tab='log';render();sync(true)},
   need(el){S.need=+el.dataset.v;save();render()},
-  'need-'(){S.need=Math.max(6,S.need-.25);save();render()},
-  'need+'(){S.need=Math.min(10,S.need+.25);save();render()},
+  'need-'(){S.own.need=true;S.need=Math.max(6,S.need-.25);save();render()},
+  'need+'(){S.own.need=true;S.need=Math.min(10,S.need+.25);save();render()},
+  'own-need'(){S.own.need=true;save();render()},'own-wake'(){S.own.wake=true;save();render()},
+  'learn-need'(){S.own.need=false;save();render()},'learn-wake'(){S.own.wake=false;save();render()},
+  past(){
+    if(!S.sync.url)return;
+    S.past=Date.now();save();ui.pastBusy=true;render();
+    location.href='shortcuts://run-shortcut?name='+encodeURIComponent(SC_NAME)+'&input=text&text=catchup';
+  },
   tab(el){ui.tab=el.dataset.v;ui.guide=false;ui.wiz=false;render();app.querySelector('.page').scrollTop=0},
   sleep(){S.current={start:Date.now()};save();render()},
   'cancel-sleep'(){if(!confirm('Cancel this sleep? The start time will be erased.'))return;S.current=null;save();render()},
@@ -543,7 +599,7 @@ const A={
   },
   'del-night'(){if(!confirm('Delete this night?'))return;const g=S.sleeps.find(s=>s.id===ui.sheet.id);if(g&&g.src==='health')S.hidden=[...S.hidden,g.id].slice(-80);S.sleeps=S.sleeps.filter(s=>s.id!==ui.sheet.id);ui.sheet=null;save();render()},
   backup(){
-    const blob=new Blob([JSON.stringify({...S,sync:undefined,code:undefined,moved:undefined,wiz:undefined,hold:undefined,shut:undefined},null,1)],{type:'application/json'}),name='himbing-backup-'+dkey(new Date())+'.json';
+    const blob=new Blob([JSON.stringify({...S,sync:undefined,code:undefined,moved:undefined,wiz:undefined,hold:undefined,shut:undefined,past:undefined},null,1)],{type:'application/json'}),name='himbing-backup-'+dkey(new Date())+'.json';
     const f=new File([blob],name,{type:'application/json'});
     if(navigator.canShare&&navigator.canShare({files:[f]}))navigator.share({files:[f]}).catch(()=>{});
     else{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5e3)}
@@ -557,7 +613,7 @@ const A={
 app.addEventListener('click',ev=>{const el=ev.target.closest('[data-act]');if(el&&A[el.dataset.act])A[el.dataset.act](el,ev)});
 app.addEventListener('change',ev=>{
   const el=ev.target;
-  if(el.dataset.chg==='wake'&&el.value){S.wake=el.value;save()}
+  if(el.dataset.chg==='wake'&&el.value){S.own.wake=true;S.wake=el.value;save();render()}
   if(el.dataset.chg==='name'){S.name=el.value.trim().slice(0,30);save();app.querySelector('.page h1').textContent=S.name||'You'}
 });
 app.addEventListener('input',ev=>{const k={sd:'date',sb:'bed',sw:'wake'}[ev.target.id];if(k&&ui.sheet)ui.sheet[k]=ev.target.value});
@@ -613,10 +669,10 @@ function mergeEnergy(m){
   for(const k in m){const e=S.energy[k]=S.energy[k]||{};for(const t in m[k])e[t]=Math.max(e[t]||0,m[k][t])}
   for(const k of Object.keys(S.energy).sort().slice(0,-40))delete S.energy[k];
 }
-function mergeHealth(list){
+function mergeHealth(list,days=20){
   const now=Date.now();let added=0;
   for(const n of list){
-    if(n.end>now+5*60e3||n.start<now-20*24*H||S.hidden.includes(n.id))continue; // the sheet sends 23 days, so every night kept here arrives whole
+    if(n.end>now+5*60e3||n.start<now-days*24*H||S.hidden.includes(n.id))continue; // the sheet sends 23 days, so every night kept here arrives whole
     if(S.sleeps.some(s=>s.src!=='health'&&n.start<s.end&&n.end>s.start))continue; // her own entry wins
     const old=S.sleeps.filter(s=>s.src==='health'&&n.start<s.end&&n.end>s.start);
     if(ui.sheet&&old.some(s=>s.id===ui.sheet.id))continue; // she has this night open; next check picks it up
@@ -626,6 +682,28 @@ function mergeHealth(list){
     if(S.current&&n.end-S.current.start>=3*H)S.current=null; // the watch already logged the night she started by hand
   }
   return added;
+}
+// The one-time catch-up: after she taps the button the Shortcut sends 90 days to a side tab; collect it here.
+let pastTimer=0;
+function render2(){if(!ui.sheet&&!(document.activeElement&&document.activeElement.matches('input')))render()}
+async function pastCheck(tries=0){
+  clearTimeout(pastTimer);
+  if(!S.sync.url||!S.past||Date.now()-S.past>20*60e3){ui.pastBusy=false;return}
+  ui.pastBusy=true;
+  const u=S.sync.url;
+  try{
+    const j=await fetch(api('c=1'),{cache:'no-store'}).then(r=>r.json());
+    if(S.sync.url!==u)return;
+    const got=j&&Array.isArray(j.lines)?parseHealth(j.lines):[];
+    if(got.length){
+      const n=mergeHealth(got,88); // the oldest night of the 90 days can arrive cut in half
+      delete S.past;S.pastDone=true;ui.pastBusy=false;save();
+      render2();
+      return toast(n?n+' past nights added':'Your past nights were already here');
+    }
+  }catch(e){}
+  if(tries<40&&document.visibilityState==='visible')pastTimer=setTimeout(()=>pastCheck(tries+1),6000);
+  else if(tries>=40){ui.pastBusy=false;delete S.past;save();if(!ui.sheet&&!ui.wiz)render();toast('Nothing arrived. Try again with your phone unlocked.')}
 }
 let syncing=false,lastTry=0;
 async function sync(force){
@@ -645,7 +723,7 @@ async function sync(force){
 
 /* ---- automatic backup to her own Google Sheet (only when connected) ---- */
 let bkTimer=0,bkDirty=false;
-const backupBody=()=>new URLSearchParams({b:JSON.stringify({...S,sync:undefined,bk:undefined,code:undefined,moved:undefined,wiz:undefined,hold:undefined,shut:undefined})});
+const backupBody=()=>new URLSearchParams({b:JSON.stringify({...S,sync:undefined,bk:undefined,code:undefined,moved:undefined,wiz:undefined,hold:undefined,shut:undefined,past:undefined})});
 function queueBackup(){if(!S.sync||!S.sync.url||!S.onboarded||S.hold)return;bkDirty=true;clearTimeout(bkTimer);bkTimer=setTimeout(sendBackup,15e3)}
 function sendBackup(){
   if(!bkDirty||!S.sync.url||S.hold)return;bkDirty=false;clearTimeout(bkTimer);
@@ -712,7 +790,7 @@ au.addEventListener('timeupdate',()=>{
 au.addEventListener('pause',()=>{if(ui.snd&&!au.ended&&document.visibilityState==='visible'&&au.paused){ui.snd=null;ui.stopAt=0;if(ui.tab==='sounds')render()}});
 
 document.addEventListener('visibilitychange',()=>{
-  if(document.visibilityState==='visible'){sync();if(ui.wiz&&WIZ[S.wiz].rx){ui.rx=null;render();setTimeout(rxCheck,1500)}}else flushBackup();
+  if(document.visibilityState==='visible'){sync();if(S.past)pastCheck();if(ui.wiz&&WIZ[S.wiz].rx){ui.rx=null;render();setTimeout(rxCheck,1500)}}else flushBackup();
   if(document.visibilityState==='visible'&&ui.snd&&au.paused){ui.snd=null;ui.stopAt=0}
   if(document.visibilityState==='visible'&&!ui.sheet&&!ui.guide&&!ui.wiz&&!document.activeElement.matches('input'))render()}); // the guide keeps its open steps while she switches apps
 setInterval(()=>{if(S.onboarded&&!ui.sheet&&!ui.guide&&!ui.wiz&&(ui.tab==='tonight'||ui.tab==='energy')&&!document.activeElement.matches('input'))render()},60e3);
@@ -723,7 +801,7 @@ if('serviceWorker' in navigator&&location.protocol==='https:'){
   navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{r.update().catch(()=>{});document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')r.update().catch(()=>{})})}).catch(()=>{});
 }
 if(S.onboarded&&S.wiz>0&&!S.shut){ui.wiz=true;ui.tab='me';if(WIZ[S.wiz].rx)rxCheck()}
-render();sync();offerRestore();
+learn();render();sync();offerRestore();if(S.past)pastCheck();
 </script>
 </body>
 </html>

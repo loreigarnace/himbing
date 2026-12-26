@@ -11,6 +11,8 @@
 const TAB = 'Himbing lines';      // A: code, B: line
 const BACKUP = 'Himbing backups'; // A: code, B: saved at, C...: the backup in pieces
 const LOG = 'Himbing log';
+const PAST = 'Himbing catch-up';  // A: code, B: line, C: when. The one-time 90 days, kept two days.
+const MAX_PAST = 12000;          // lines per person
 const LINE = /^\d{4}-\d\d-\d\dT[^|]{5,30}\|\d{4}-\d\d-\d\dT[^|]{5,30}\|[^|]{1,40}$/;
 const CODE = /^[a-z0-9]{20,40}$/;
 const KEEP_DAYS = 23;   // the app keeps 20; the margin means a night never arrives cut in half
@@ -90,6 +92,25 @@ function readBackup_(k) {
   return row ? row.slice(2).map(String).join('') || null : null;
 }
 
+// The catch-up replaces whatever this person sent before. Everybody's rows older than two days go.
+function savePast_(k, all) {
+  const mine = [...new Set(all.filter(s => LINE.test(s)))].slice(-MAX_PAST);
+  const sh = tab_(PAST), now = Date.now(), stamp = new Date(now).toISOString();
+  const lines = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(TAB);
+  const bk = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(BACKUP);
+  const known = room_(k, lines ? rows_(lines, 1) : [], bk ? rows_(bk, 1) : []);
+  if (!known) { log_(k, all.length, 0, 0, 'no room for a new person'); return { ok: false, why: 'full' }; }
+  const keep = rows_(sh, 3).map(r => [String(r[0]), String(r[1]), String(r[2])])
+    .filter(r => r[0] !== k && CODE.test(r[0]) && now - Date.parse(r[2]) < 2 * 864e5)
+    .concat(mine.map(s => [k, s, stamp]));
+  if (keep.length > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), keep.length - sh.getMaxRows() + 200);
+  if (sh.getLastRow()) sh.getRange(1, 1, sh.getLastRow(), 3).clearContent();
+  if (keep.length) sh.getRange(1, 1, keep.length, 3).setNumberFormat('@').setValues(keep);
+  log_(k, all.length, mine.length, mine.length, all.find(s => !LINE.test(s)) || all[0]);
+  SpreadsheetApp.flush();
+  return { ok: true, added: mine.length, past: true };
+}
+
 function doPost(e) {
   const k = code_(e);
   if (!k) return out_({ ok: false, why: 'code' });
@@ -102,6 +123,7 @@ function doPost(e) {
       catch (err) { return out_({ ok: false }); }
     }
     const all = String(p.d || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+    if (p.c) return out_(savePast_(k, all));
     const incoming = [...new Set(all.filter(s => LINE.test(s)))].slice(0, 2000);
     const rejected = all.find(s => !LINE.test(s));
     const sh = tab_(TAB), since = Date.now() - 30 * 864e5;
@@ -135,6 +157,10 @@ function doGet(e) {
   if (!k) return out_({ ok: false, why: 'code' });
   const p = e.parameter;
   if (p.b) return out_({ ok: true, backup: readBackup_(k) });
+  if (p.c) {
+    const ps = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(PAST);
+    return out_({ ok: true, lines: ps ? rows_(ps, 2).filter(r => String(r[0]) === k && LINE.test(String(r[1]))).map(r => String(r[1])) : [] });
+  }
   if (p.log) {
     const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(LOG);
     const rows = sh && sh.getLastRow() ? sh.getRange(1, 1, sh.getLastRow(), 6).getValues() : [];
