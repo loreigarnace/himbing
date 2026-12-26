@@ -21,12 +21,13 @@
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;margin:0}
+html{min-height:calc(100% + env(safe-area-inset-top,0px));background:#17124d}
 body{
   font-family:ui-rounded,"SF Pro Rounded","Nunito",system-ui,-apple-system,"Segoe UI",sans-serif;
   color:var(--ink);background:#120d44;overscroll-behavior:none;-webkit-user-select:none;user-select:none;
   -webkit-font-smoothing:antialiased;
 }
-#sky{position:fixed;inset:0;z-index:0;
+#sky{position:fixed;top:0;left:0;right:0;height:100vh;height:100lvh;z-index:0;
   background:linear-gradient(180deg,#1a1458 0%,#272a8f 34%,#3048c2 62%,#2a2f9a 78%,#17124d 100%)}
 #sky::before,#sky::after{content:"";position:absolute;inset:0;background-repeat:repeat;
   background-image:
@@ -40,7 +41,7 @@ body{
   -webkit-mask-image:linear-gradient(180deg,#000 0%,#000 45%,transparent 75%);mask-image:linear-gradient(180deg,#000 0%,#000 45%,transparent 75%)}
 #sky::after{background-size:230px 310px;background-position:70px 40px;opacity:.4;animation:tw 5s ease-in-out infinite alternate}
 @keyframes tw{from{opacity:.2}to{opacity:.55}}
-#haze{position:fixed;left:0;right:0;bottom:0;height:38%;z-index:0;pointer-events:none;
+#haze{position:fixed;left:0;right:0;top:62vh;top:62lvh;height:38vh;height:38lvh;z-index:0;pointer-events:none;
   background:
    radial-gradient(120% 60% at 20% 100%,rgba(20,14,80,.9),transparent 70%),
    radial-gradient(90% 50% at 85% 92%,rgba(24,18,92,.85),transparent 70%)}
@@ -153,7 +154,7 @@ details p{font-size:14px}
 <input id="file" type="file" accept="application/json,.json" hidden>
 <script>
 'use strict';
-const H=3600e3, KEY='himbing.v1';
+const H=3600e3, KEY='himbing.v1', VERSION=6;
 const app=document.getElementById('app'), au=document.getElementById('au');
 const def=()=>({v:1,onboarded:false,name:'',need:8,wake:'07:00',sleeps:[],current:null,sync:{url:'',last:0},hidden:[],energy:{},wiz:0});
 const LINK=/^https:\/\/script\.google\.com\/(?:macros|a\/macros\/[\w.-]+|a\/[\w.-]+\/macros)\/s\/[\w-]{20,}\/exec$/;
@@ -368,7 +369,7 @@ function vMe(){
   <div class="card fold"><details><summary>How sleep debt is worked out</summary><p>For each of the last 14 nights you logged, we take the sleep you need minus the sleep you got, then add them up. Extra sleep pays it back. Nights you did not log are left out. Under 5 hours is a good place to be.</p></details></div>
   <div class="card fold"><details><summary>How the energy times are worked out</summary><p>Most bodies follow a daily rhythm: groggy after waking, a morning peak, a dip in the afternoon, a second peak in the evening, then a window when sleep comes easily. We place these from your wake-up time and the sleep you need. High sleep debt lowers the whole curve. The times are an estimate, so trust how you feel.</p></details></div>
   <div class="card fold"><details><summary>Reminders and alarms</summary><p>This app cannot ring while it is closed. For a bedtime reminder and a wake-up alarm, open the Clock app, tap Alarms, and set a Sleep schedule with the times shown on the Tonight tab.</p></details></div>
-  <p class="center" style="font-size:12px;margin:6px 0 10px">Himbing is a personal tool, not medical advice. If poor sleep keeps up, see a doctor.</p>`;
+  <p class="center" style="font-size:12px;margin:6px 0 10px">Himbing is a personal tool, not medical advice. If poor sleep keeps up, see a doctor.<br>Version ${VERSION}</p>`;
 }
 /* ---- tap-through setup: one job per screen, each with a button that opens the right place ---- */
 const WIZ=[
@@ -704,7 +705,12 @@ document.addEventListener('visibilitychange',()=>{
   if(document.visibilityState==='visible'&&ui.snd&&au.paused){ui.snd=null;ui.stopAt=0}
   if(document.visibilityState==='visible'&&!ui.sheet&&!ui.guide&&!ui.wiz&&!document.activeElement.matches('input'))render()}); // the guide keeps its open steps while she switches apps
 setInterval(()=>{if(S.onboarded&&!ui.sheet&&!ui.guide&&!ui.wiz&&(ui.tab==='tonight'||ui.tab==='energy')&&!document.activeElement.matches('input'))render()},60e3);
-if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker' in navigator&&location.protocol==='https:'){
+  const had=!!navigator.serviceWorker.controller;let reloaded=false;
+  // a new version took over while the app is open: show it right away
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!reloaded&&!ui.sheet&&!ui.snd){reloaded=true;location.reload()}});
+  navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{r.update().catch(()=>{});document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')r.update().catch(()=>{})})}).catch(()=>{});
+}
 if(S.onboarded&&S.wiz>0){ui.wiz=true;ui.tab='me'}
 render();sync();
 </script>
