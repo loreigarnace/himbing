@@ -154,7 +154,7 @@ details p{font-size:14px}
 <input id="file" type="file" accept="application/json,.json" hidden>
 <script>
 'use strict';
-const H=3600e3, KEY='himbing.v1', VERSION=9;
+const H=3600e3, KEY='himbing.v1', VERSION=10;
 const app=document.getElementById('app'), au=document.getElementById('au');
 const def=()=>({v:1,onboarded:false,name:'',need:8,wake:'07:00',sleeps:[],current:null,sync:{url:'',last:0},hidden:[],energy:{},wiz:0});
 // The shared Himbing mailbox. Not a secret: nothing is stored or returned without a person's private code.
@@ -183,6 +183,7 @@ function clean(d){
   const u=o.code&&d.sync&&d.sync.url===HUB+'?k='+o.code?d.sync.url:'';
   if(!u&&d.sync&&d.sync.url)o.moved=true; // connected the old way: ask her to set up once more
   if(d.moved===true)o.moved=true;
+  if(d.watch==='apple'||d.watch==='other')o.watch=d.watch;
   if(d.hold===true&&u)o.hold=true;if(d.shut===true)o.shut=true;
   o.sync={url:u,last:u&&isFinite(d.sync.last)?+d.sync.last:0};
   o.energy={};if(d.energy&&typeof d.energy==='object')for(const k of Object.keys(d.energy).filter(k=>/^\d{4}-\d\d-\d\d$/.test(k)).sort().slice(-40)){const e=d.energy[k]||{},x={};for(const t of ['a','r'])if(e[t]>=0&&e[t]<=20000)x[t]=+e[t];o.energy[k]=x}
@@ -393,9 +394,12 @@ const WIZ=[
   {t:'Run it once and say yes',p:'The first run asks for permission. After this it never asks again.',
    btn:['Run it now','wiz-run'],rx:true,todo:['Health asks what it may read: tap <b>Turn On All</b>, then <b>Allow</b>.','If asked to connect to <b>script.google.com</b>, tap <b>Always Allow</b>.','If asked to share health items, tap <b>Always Allow</b>. It can ask twice.','Come back here and look at the box below.'],
    help:['It shows an error, or nothing arrives','Run it again and keep your phone unlocked: Health is closed while the phone is locked. If it says it cannot share that much, open <b>Settings → Apps → Shortcuts → Advanced</b> and turn on <b>Allow Sharing Large Amounts of Data</b>. If you tapped Don\'t Allow: <b>Health → profile picture → Apps → Shortcuts → Turn On All</b>.']},
-  {t:'Make it run by itself',p:'The last one, and the only one Apple will not let an app do for you.',
-   btn:['Open Shortcuts','wiz-shortcuts'],todo:['Tap <b>Automation</b> at the bottom, then <b>+</b>.','Tap <b>App</b>.','Choose the app your watch syncs with (for example <b>Huawei Health</b>) and tap Done.','Tick <b>Is Closed</b> only (untick Is Opened).','Choose <b>Run Immediately</b>, then tap <b>Next</b>.','Tap <b>Himbing</b>. Come back here.'],
-   help:['I use an Apple Watch, or no watch app','Instead of App, tap <b>Time of Day</b>. Pick a time when you are usually awake and on your phone, like 9:00 am, <b>Daily</b>, <b>Run Immediately</b>, then pick Himbing. The phone has to be unlocked at that time for Health to open.']},
+  {t:'Make it run by itself',p:'The last one, and the only one Apple will not let an app do for you. First, which watch do you wear?',pick:true,
+   btn:['Open Shortcuts','wiz-shortcuts'],
+   todos:{apple:['Tap <b>Automation</b> at the bottom, then <b>+</b>.','Tap <b>App</b>.','Choose an app you open every morning, like <b>Messenger</b> or <b>Instagram</b>, and tap Done.','Tick <b>Is Opened</b> only (untick Is Closed).','Choose <b>Run Immediately</b>, then tap <b>Next</b>.','Tap <b>Himbing</b>. Come back here.'],
+     other:['Tap <b>Automation</b> at the bottom, then <b>+</b>.','Tap <b>App</b>.','Choose the app your watch syncs with (for example <b>Huawei Health</b>) and tap Done.','Tick <b>Is Closed</b> only (untick Is Opened).','Choose <b>Run Immediately</b>, then tap <b>Next</b>.','Tap <b>Himbing</b>. Come back here.']},
+   helps:{apple:['Why an app I open every morning?','Your Apple Watch puts your sleep into Health by itself, so nothing needs syncing. The helper only has to run once your phone is unlocked in the morning, and opening an app you use daily is the surest sign of that. It takes a second and you will not see it.'],
+     other:['Why when the watch app closes?','Your night reaches Health when you open the watch app and it syncs. The helper runs right after, when you leave that app, while your phone is still unlocked.']}},
   {t:'All set',p:'From now on your nights show up here by themselves. Nothing to remember.',done:true,rx:true}
 ];
 function rxCard(){
@@ -424,17 +428,18 @@ async function rxCheck(){
   if(ui.wiz&&WIZ[S.wiz].rx)render();
 }
 function vWiz(){
-  const i=S.wiz,w=WIZ[i];
+  const i=S.wiz,w0=WIZ[i],k=w0.pick?S.watch:'',w=w0.pick?{...w0,btn:k?w0.btn:null,todo:k?w0.todos[k]:null,help:k?w0.helps[k]:null}:w0;
   return `<button class="back" data-act="wiz-close">‹ Close</button><div class="tag" style="margin:0">Step ${i+1} of ${WIZ.length}</div>
   <div class="steps">${WIZ.map((_,k)=>`<i class="${k<=i?'on':''}"></i>`).join('')}</div>
   <h1>${w.t}</h1><div class="sub">${w.p}</div>
+  ${w.pick?`<div class="row" style="margin-bottom:18px"><button class="btn small ${k==='apple'?'':'ghost'}" data-act="watch" data-v="apple" aria-pressed="${k==='apple'}">Apple Watch or none</button><button class="btn small ${k==='other'?'':'ghost'}" data-act="watch" data-v="other" aria-pressed="${k==='other'}">Another watch</button></div>`:''}
   ${w.btn?`<button class="btn" data-act="${w.btn[1]}" style="margin-bottom:18px">${w.btn[0]}</button>`:''}
   ${w.todo?`<div class="card"><div class="tag">Then do this</div><ol class="todo">${w.todo.map(x=>`<li>${x}</li>`).join('')}</ol></div>`:''}
   ${w.code&&S.code?`<div class="card"><div class="tag">Your code</div><p style="word-break:break-all;color:#fff;font-weight:700;margin-bottom:12px">${S.code}</p><button class="btn small ghost" data-act="code-copy">Copy my code</button></div>`:''}
   ${w.rx?rxCard():''}
   ${w.help?`<div class="card fold guide"><details><summary>${w.help[0]}</summary><div class="in"><p>${w.help[1]}</p></div></details></div>`:''}
   ${w.done?`<button class="btn" data-act="wiz-finish">Finish</button>`
-    :`<button class="btn ${w.btn?'ghost':''}" data-act="wiz-next">Done, next step</button>`}
+    :w.pick&&!k?'':`<button class="btn ${w.btn?'ghost':''}" data-act="wiz-next">Done, next step</button>`}
   ${i>0?'<button class="link" data-act="wiz-prev">Back</button>':''}`;
 }
 const TABS=[['tonight','Tonight',I.moon,vTonight],['energy','Energy',I.bolt,vEnergy],['log','Nights',I.bars,vLog],['sounds','Sounds',I.note,vSounds],['me','Me',I.me,vMe]];
@@ -499,6 +504,7 @@ const A={
     S.hold=true;connect(c);render();offerRestore();toast('Connected. Add the shortcut on this phone too.');
   },
   'wiz-run'(){ui.rx=null;location.href='shortcuts://run-shortcut?name='+encodeURIComponent(SC_NAME)},
+  watch(el){S.watch=el.dataset.v;save();render()},
   'wiz-shortcuts'(){location.href='shortcuts://'},
   'rx-check'(){ui.rx=null;render();rxCheck()},
   'wiz-finish'(){S.wiz=0;ui.wiz=false;save();ui.tab='log';render();sync(true)},
