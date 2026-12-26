@@ -370,15 +370,15 @@ function vMe(){
   <p class="center" style="font-size:12px;margin:6px 0 10px">Himbing is a personal tool, not medical advice. If poor sleep keeps up, see a doctor.</p>`;
 }
 /* ---- tap-through setup: one job per screen, each with a button that opens the right place ---- */
-const SHORTCUT_URL='himbing-sync.shortcut';
 const WIZ=[
   {t:'Check your watch reaches Apple Health',p:'Himbing reads your sleep from the Health app, so it has to be there first.',
    btn:['Open Health','wiz-health'],todo:['Tap <b>Browse</b> at the bottom.','Tap <b>Sleep</b>.','You should see last night from your watch. Then come back here.'],
    help:['My sleep is not there','In your watch app (for example Huawei Health): <b>Me → Privacy management → Data sharing and authorization → Apple Health</b>, allow Sleep. Then in Health: your <b>profile picture → Apps →</b> the watch app, turn Sleep on. Sync the watch and look again.']},
   {t:'Paste your Himbing link',p:'This is the private link that was sent to you. It is where your phone drops off your sleep for this app to pick up.',link:true,
    help:['I do not have a link','Someone can make one for you, or you can make your own: tap <b>Set it up from scratch</b> below.'],scratch:true},
-  {t:'Add the Himbing shortcut',p:'One small helper that reads Health and sends it to your link.',
-   btn:['Add the shortcut','wiz-add'],todo:['Tap the button. Your link is copied for you.','Tap <b>Add Shortcut</b> (or <b>Set Up Shortcut</b>).','If it asks for your Himbing link, press and hold the box and tap <b>Paste</b>.','Come back here.']},
+  {t:'Add the Himbing shortcut',p:'One small helper that reads Health and sends it to your link. It was sent to you as a file called Himbing sync.',
+   todo:['Open the <b>Himbing sync</b> file that was sent to you (in Messages, AirDrop or Files) and tap it.','Shortcuts opens. Tap <b>Add Shortcut</b>.','Come back here.'],
+   help:['It says it cannot be opened, or I have no file','Ask the person who set this up to send the file again by AirDrop or Messages. Or build it yourself: tap <b>Close</b>, then <b>Me → Apple Health → Set it up → Set it up from scratch</b>.']},
   {t:'Run it once and allow it',p:'The first run asks for permission. After this it never asks again.',
    btn:['Run it now','wiz-run'],todo:['Health asks what it may read: tap <b>Turn On All</b>, then <b>Allow</b>.','If asked to connect to <b>script.google.com</b>, tap <b>Always Allow</b>.','If asked to share health items, tap <b>Always Allow</b>.','Come back here.']},
   {t:'Make it run by itself',p:'This is the last one, and the only one Apple will not let anyone do for you.',
@@ -395,7 +395,7 @@ function vWiz(){
   ${w.todo?`<div class="card"><div class="tag">Then do this</div><ol class="todo">${w.todo.map(x=>`<li>${x}</li>`).join('')}</ol></div>`:''}
   ${w.help?`<div class="card fold guide"><details><summary>${w.help[0]}</summary><div class="in"><p>${w.help[1]}</p></div></details></div>`:''}
   ${w.done?`<div class="card center"><div class="big" style="margin-bottom:6px">${S.sleeps.filter(s=>s.src==='health').length} nights from Health so far</div><p>If that says 0, open your watch app, let it sync, close it, then tap Check now.</p></div><button class="btn" data-act="wiz-finish">Check now and finish</button>`
-    :`<button class="btn ${w.btn?'ghost':''}" data-act="wiz-next">${w.btn?'Done, next step':'Next'}</button>`}
+    :`<button class="btn ${w.btn?'ghost':''}" data-act="wiz-next">${w.link?'Next':'Done, next step'}</button>`}
   ${i>0?'<button class="link" data-act="wiz-prev">Back</button>':''}${w.scratch?'<button class="link" data-act="guide">Set it up from scratch</button>':''}`;
 }
 function vGuide(){
@@ -485,7 +485,6 @@ const A={
     catch(e){toast('Press and hold the box, then tap Paste')}
   },
   'wiz-health'(){location.href='x-apple-health://'},
-  async 'wiz-add'(){try{await navigator.clipboard.writeText(S.sync.url)}catch(e){}window.open(SHORTCUT_URL,'_blank')},
   'wiz-run'(){location.href='shortcuts://run-shortcut?name='+encodeURIComponent('Himbing sync')},
   'wiz-shortcuts'(){location.href='shortcuts://'},
   'wiz-finish'(){S.wiz=0;ui.wiz=false;save();ui.tab='log';render();sync(true)},
@@ -562,15 +561,18 @@ document.getElementById('file').addEventListener('change',ev=>{
 });
 
 /* ---- nights from Apple Health, by way of her own Google Sheet ---- */
+// The Shortcut sends the stage name in the iPhone's language. These are Apple's own words for "awake" and "in bed".
+const AWAKE=new Set('awake|مستيقظ|despert|bdění|vågen|wach|αφύπνιση|vigilia|despierto|hereillä|réveillé|actif|ער|जागे हुए|budnost|ébrenlét|bangun|veglia|覚醒|각성|sedar|wakker|våken|czuwanie|sem dormir|acordado|acordada|veghe|бодрствование|bdenie|vaken|ตื่น|uyanık|без сну|thức|清醒时间|清醒時間|清醒'.normalize().toLowerCase().split('|'));
+const INBED=new Set('in bed|في السرير|al llit|v posteli|i seng|im bett|στο κρεβάτι|en la cama|en cama|sängyssä|au lit|במיטה|बिस्तर में|u krevetu|ágyban|di tempat tidur|a letto|就寝|취침 시간|di katil|i sengen|w łóżku|na cama|în pat|в постели|v postelji|i sängen|นอนพัก|yatakta|у ліжку|trên giường|卧床时间|臥牀時間|床上時間'.normalize().toLowerCase().split('|'));
 function parseHealth(lines){
   const seg=[],bed=[];
   for(const l of lines){
     const p=String(l).split('|');if(p.length<3)continue;
     const a=Date.parse(p[0].trim()),b=Date.parse(p[1].trim());
     if(!isFinite(a)||!isFinite(b)||b<=a||b-a>24*H)continue;
-    const v=p.slice(2).join('|').toLowerCase();
-    if(/^\s*(active|resting)\b/.test(v)||/awake/.test(v))continue; // energy lines are not sleep
-    (/bed/.test(v)?bed:seg).push([a,b]);
+    const v=p.slice(2).join('|').normalize().trim().toLowerCase();
+    if(/^\s*(active|resting)\b/.test(v)||/awake/.test(v)||/acordad/.test(v)||AWAKE.has(v))continue; // energy lines are not sleep
+    (/bed/.test(v)||INBED.has(v)?bed:seg).push([a,b]);
   }
   const build=src=>{const out=[];let c=null;
     for(const [a,b] of src.sort((x,y)=>x[0]-y[0])){
@@ -592,7 +594,7 @@ function parseEnergy(lines){
     if(!isFinite(a)||!x)continue;
     let v=parseFloat(x[2].replace(/,(?=\d{3}(\D|$))/g,'').replace(',','.'));
     if(/kj/i.test(x[3]))v/=4.184;
-    if(!isFinite(v)||v<0||v>20000)continue;
+    if(!isFinite(v)||v<=0||v>20000)continue; // 0 means nothing was recorded (the Shortcut zero-fills empty days)
     const k=dkey(new Date(a)),t=x[1][0].toLowerCase();
     (m[k]=m[k]||{})[t]=Math.max(m[k][t]||0,v); // a day sent twice: the later, fuller total wins
   }
