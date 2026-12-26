@@ -154,7 +154,7 @@ details p{font-size:14px}
 <input id="file" type="file" accept="application/json,.json" hidden>
 <script>
 'use strict';
-const H=3600e3, KEY='himbing.v1', VERSION=7;
+const H=3600e3, KEY='himbing.v1', VERSION=8;
 const app=document.getElementById('app'), au=document.getElementById('au');
 const def=()=>({v:1,onboarded:false,name:'',need:8,wake:'07:00',sleeps:[],current:null,sync:{url:'',last:0},hidden:[],energy:{},wiz:0});
 // The shared Himbing mailbox. Not a secret: nothing is stored or returned without a person's private code.
@@ -183,6 +183,7 @@ function clean(d){
   const u=o.code&&d.sync&&d.sync.url===HUB+'?k='+o.code?d.sync.url:'';
   if(!u&&d.sync&&d.sync.url)o.moved=true; // connected the old way: ask her to set up once more
   if(d.moved===true)o.moved=true;
+  if(d.hold===true&&u)o.hold=true;if(d.shut===true)o.shut=true;
   o.sync={url:u,last:u&&isFinite(d.sync.last)?+d.sync.last:0};
   o.energy={};if(d.energy&&typeof d.energy==='object')for(const k of Object.keys(d.energy).filter(k=>/^\d{4}-\d\d-\d\d$/.test(k)).sort().slice(-40)){const e=d.energy[k]||{},x={};for(const t of ['a','r'])if(e[t]>=0&&e[t]<=20000)x[t]=+e[t];o.energy[k]=x}
   if(isFinite(d.bk)&&d.bk>0)o.bk=+d.bk;
@@ -448,11 +449,11 @@ function sheet(){
     ${s.id?'<button class="link" data-act="del-night" style="color:var(--pink)">Delete this night</button>':''}<button class="link" data-act="close">Cancel</button></div></div></div>`;
 }
 function render(){
-  const keep=app.querySelector('.page'),y=keep?keep.scrollTop:0;
+  const keep=app.querySelector('.page'),y=keep?keep.scrollTop:0,open=keep?[...keep.querySelectorAll('details')].map(d=>d.open):[];
   if(!S.onboarded)app.innerHTML=onboard();
   else{const t=TABS.find(t=>t[0]===ui.tab);
     app.innerHTML=`<div class="page" data-tab="${ui.wiz?'wiz'+S.wiz:ui.guide?'guide':t[0]}">${ui.wiz?vWiz():t[3]()}</div><nav class="tabs">${TABS.map(x=>`<button ${x[0]===ui.tab?'aria-current="page"':''} class="tab ${x[0]===ui.tab?'on':''}" data-act="tab" data-v="${x[0]}">${x[2]}${x[1]}</button>`).join('')}</nav>${sheet()}`;
-    const pg=app.querySelector('.page');if(keep&&keep.dataset.tab===pg.dataset.tab)pg.scrollTop=y}
+    const pg=app.querySelector('.page');if(keep&&keep.dataset.tab===pg.dataset.tab){pg.querySelectorAll('details').forEach((d,i)=>{if(open[i])d.open=true});pg.scrollTop=y}}
 }
 let tt,tel;function toast(m){if(!tel){tel=document.createElement('div');tel.className='toast';tel.setAttribute('role','status');document.body.appendChild(tel)}tel.textContent=m;clearTimeout(tt);tt=setTimeout(()=>{tel.remove();tel=null},2600)}
 
@@ -478,8 +479,8 @@ const A={
   },
   'ob-back'(){ui.ob--;render()},
   'skip-install'(){ui.skipInstall=true;render()},
-  'wiz-open'(){ui.wiz=true;ui.guide=false;ui.rx=null;render();app.querySelector('.page').scrollTop=0;if(WIZ[S.wiz].rx)rxCheck()},
-  'wiz-close'(){ui.wiz=false;render()},
+  'wiz-open'(){delete S.shut;ui.wiz=true;ui.guide=false;ui.rx=null;render();app.querySelector('.page').scrollTop=0;if(WIZ[S.wiz].rx)rxCheck()},
+  'wiz-close'(){ui.wiz=false;S.shut=true;save();render()},
   'wiz-prev'(){S.wiz=Math.max(0,S.wiz-1);save();A['wiz-open']()},
   'wiz-next'(){
     if(S.wiz>=1&&!S.sync.url)return toast('Tap the big button first');
@@ -494,7 +495,7 @@ const A={
   'code-have'(){
     const c=(prompt('Paste the code from your old phone')||'').trim().toLowerCase();if(!c)return;
     if(!CODE.test(c))return toast('That is not a Himbing code');
-    connect(c);render();offerRestore();sync(true);toast('Connected. Add the shortcut on this phone too.');
+    S.hold=true;connect(c);render();offerRestore();toast('Connected. Add the shortcut on this phone too.');
   },
   'wiz-run'(){ui.rx=null;location.href='shortcuts://run-shortcut?name='+encodeURIComponent(SC_NAME)},
   'wiz-shortcuts'(){location.href='shortcuts://'},
@@ -535,7 +536,7 @@ const A={
   },
   'del-night'(){if(!confirm('Delete this night?'))return;const g=S.sleeps.find(s=>s.id===ui.sheet.id);if(g&&g.src==='health')S.hidden=[...S.hidden,g.id].slice(-80);S.sleeps=S.sleeps.filter(s=>s.id!==ui.sheet.id);ui.sheet=null;save();render()},
   backup(){
-    const blob=new Blob([JSON.stringify({...S,sync:undefined,code:undefined,moved:undefined,wiz:undefined},null,1)],{type:'application/json'}),name='himbing-backup-'+dkey(new Date())+'.json';
+    const blob=new Blob([JSON.stringify({...S,sync:undefined,code:undefined,moved:undefined,wiz:undefined,hold:undefined,shut:undefined},null,1)],{type:'application/json'}),name='himbing-backup-'+dkey(new Date())+'.json';
     const f=new File([blob],name,{type:'application/json'});
     if(navigator.canShare&&navigator.canShare({files:[f]}))navigator.share({files:[f]}).catch(()=>{});
     else{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5e3)}
@@ -637,25 +638,29 @@ async function sync(force){
 
 /* ---- automatic backup to her own Google Sheet (only when connected) ---- */
 let bkTimer=0,bkDirty=false;
-const backupBody=()=>new URLSearchParams({b:JSON.stringify({...S,sync:undefined,bk:undefined,code:undefined,moved:undefined,wiz:undefined})});
-function queueBackup(){if(!S.sync||!S.sync.url||!S.onboarded)return;bkDirty=true;clearTimeout(bkTimer);bkTimer=setTimeout(sendBackup,15e3)}
+const backupBody=()=>new URLSearchParams({b:JSON.stringify({...S,sync:undefined,bk:undefined,code:undefined,moved:undefined,wiz:undefined,hold:undefined,shut:undefined})});
+function queueBackup(){if(!S.sync||!S.sync.url||!S.onboarded||S.hold)return;bkDirty=true;clearTimeout(bkTimer);bkTimer=setTimeout(sendBackup,15e3)}
 function sendBackup(){
-  if(!bkDirty||!S.sync.url)return;bkDirty=false;clearTimeout(bkTimer);
-  fetch(S.sync.url,{method:'POST',mode:'no-cors',body:backupBody(),keepalive:true})
-    .then(()=>{S.bk=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}).catch(()=>{bkDirty=true});
+  if(!bkDirty||!S.sync.url||S.hold)return;bkDirty=false;clearTimeout(bkTimer);
+  const body=backupBody();
+  fetch(S.sync.url,{method:'POST',body,keepalive:body.toString().length<60000}).then(r=>r.json())
+    .then(j=>{if(!j||!j.ok)return;S.bk=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}).catch(()=>{bkDirty=true});
 }
-function flushBackup(){if(bkDirty&&S.sync.url&&navigator.sendBeacon&&navigator.sendBeacon(S.sync.url,backupBody())){bkDirty=false;clearTimeout(bkTimer)}}
+function flushBackup(){if(bkDirty&&!S.hold&&S.sync.url&&navigator.sendBeacon&&navigator.sendBeacon(S.sync.url,backupBody())){bkDirty=false;clearTimeout(bkTimer)}}
 addEventListener('pagehide',flushBackup);
-// A new or wiped phone: offer what is in the sheet.
+// A phone that was given an old code: nothing is backed up from it until the old backup was offered.
 async function offerRestore(){
-  if(S.sleeps.length||!S.sync.url)return;
+  if(!S.hold||!S.sync.url)return;
+  const u=S.sync.url;
   try{
-    const j=await (await fetch(api('b=1'),{cache:'no-store'})).json(),d=j&&j.backup?JSON.parse(j.backup):null;
-    if(!d||!Array.isArray(d.sleeps)||!d.sleeps.length)return;
-    if(!confirm('Found your backup with '+d.sleeps.length+' nights. Bring it back?'))return;
-    const keep=S.sync,wiz=S.wiz,code=S.code;S=Object.assign(def(),clean(d));delete S.moved;S.code=code;S.sync=keep;S.wiz=wiz;S.onboarded=true;
-    try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
-    if(!ui.wiz)render();toast('Backup restored');
+    const j=await (await fetch(api('b=1'),{cache:'no-store'})).json();
+    if(!j||!j.ok||S.sync.url!==u)return;
+    const d=j.backup?JSON.parse(j.backup):null;
+    if(d&&Array.isArray(d.sleeps)&&d.sleeps.length&&confirm('Found your backup with '+d.sleeps.length+' nights. '+(S.sleeps.length?'Replace what is on this phone with it?':'Bring it back?'))){
+      const keep=S.sync,wiz=S.wiz,code=S.code;S=Object.assign(def(),clean(d));delete S.moved;S.code=code;S.sync=keep;S.wiz=wiz;S.onboarded=true;
+      toast('Backup restored');
+    }
+    delete S.hold;save();if(!ui.wiz&&!ui.sheet)render();
   }catch(e){}
 }
 
@@ -710,8 +715,8 @@ if('serviceWorker' in navigator&&location.protocol==='https:'){
   navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!reloaded&&!ui.sheet&&!ui.snd){reloaded=true;location.reload()}});
   navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{r.update().catch(()=>{});document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')r.update().catch(()=>{})})}).catch(()=>{});
 }
-if(S.onboarded&&S.wiz>0){ui.wiz=true;ui.tab='me';if(WIZ[S.wiz].rx)rxCheck()}
-render();sync();
+if(S.onboarded&&S.wiz>0&&!S.shut){ui.wiz=true;ui.tab='me';if(WIZ[S.wiz].rx)rxCheck()}
+render();sync();offerRestore();
 </script>
 </body>
 </html>

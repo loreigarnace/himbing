@@ -57,17 +57,23 @@ function room_(k, lines, backups) {
 function log_(k, got, kept, added, sample) {
   const sh = tab_(LOG);
   sh.insertRowBefore(1);
-  sh.getRange(1, 1, 1, 6).setValues([[new Date().toISOString(), k.slice(0, 6), got, kept, added, String(sample || '').slice(0, 200)]]);
+  sh.getRange(1, 1, 1, 6).setValues([[new Date().toISOString(), k.slice(0, 6), got, kept, added, 'line: ' + String(sample || '').slice(0, 200)]]);
   if (sh.getLastRow() > 200) sh.deleteRows(201, sh.getLastRow() - 200);
 }
 
 function saveBackup_(k, json) {
-  JSON.parse(json); // refuse anything that is not JSON
+  const nights = (JSON.parse(json).sleeps || []).length; // refuses anything that is not JSON
   if (json.length > PIECE * MAX_PIECES) throw new Error('too big');
   const sh = tab_(BACKUP), all = rows_(sh, 1);
   const lines = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(TAB);
   if (!room_(k, lines ? rows_(lines, 1) : [], all)) throw new Error('full');
   let row = all.findIndex(r => String(r[0]) === k) + 1;
+  if (!row && !nights) throw new Error('nothing to keep'); // an empty log does not take a place
+  if (row && !nights) { // never swap a log with nights for an empty one
+    let had = 0;
+    try { had = (JSON.parse(readBackup_(k) || '{}').sleeps || []).length; } catch (err) {}
+    if (had) throw new Error('would erase');
+  }
   if (!row) row = all.length + 1;
   const cells = [k, new Date().toISOString()];
   for (let i = 0; i < json.length; i += PIECE) cells.push(json.slice(i, i + PIECE));
