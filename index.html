@@ -154,7 +154,7 @@ details p{font-size:14px}
 <input id="file" type="file" accept="application/json,.json" hidden>
 <script>
 'use strict';
-const H=3600e3, KEY='himbing.v1', VERSION=8;
+const H=3600e3, KEY='himbing.v1', VERSION=9;
 const app=document.getElementById('app'), au=document.getElementById('au');
 const def=()=>({v:1,onboarded:false,name:'',need:8,wake:'07:00',sleeps:[],current:null,sync:{url:'',last:0},hidden:[],energy:{},wiz:0});
 // The shared Himbing mailbox. Not a secret: nothing is stored or returned without a person's private code.
@@ -388,7 +388,7 @@ const WIZ=[
    btn:['Open Health','wiz-health'],todo:['Tap <b>Browse</b> (or the search icon) at the bottom.','Tap <b>Sleep</b>.','You should see last night there. Then come back here.'],
    help:['My sleep is not there','Open the app your watch uses (for example Huawei Health): <b>Me → Privacy management → Data sharing and authorization → Apple Health</b>, and allow Sleep. Then in Health: your <b>profile picture → Apps →</b> the watch app, turn Sleep on. Sync the watch and look again. You can carry on with setup meanwhile.']},
   {t:'Add the Himbing shortcut',p:'One small helper that reads Health and hands your nights to this app. It asks for your private code, which this button copies for you.',
-   btn:['Copy my code and get the shortcut','wiz-get'],code:true,todo:['Tap <b>Set Up Shortcut</b> (or Add Shortcut).','It asks for your Himbing code: <b>press and hold the empty box, then tap Paste</b>.','Tap <b>Add Shortcut</b>, then come back here.'],
+   btn:['Copy my code and get the shortcut','wiz-get'],code:true,todo:[SHORTCUT_URL?'Tap <b>Set Up Shortcut</b> (or Add Shortcut).':'Safari opens. Tap <b>Download</b>, then the small arrow in the address bar, then <b>Himbing</b>. Tap <b>Set Up Shortcut</b>.','It asks for your Himbing code: <b>press and hold the empty box, then tap Paste</b>.','Tap <b>Add Shortcut</b>, then come back here.'],
    help:['Nothing to paste, or I added it without the code','Come back here and tap <b>Copy my code</b>, then tap the big button again and add the shortcut once more. Choose <b>Replace</b> if it asks.']},
   {t:'Run it once and say yes',p:'The first run asks for permission. After this it never asks again.',
    btn:['Run it now','wiz-run'],rx:true,todo:['Health asks what it may read: tap <b>Turn On All</b>, then <b>Allow</b>.','If asked to connect to <b>script.google.com</b>, tap <b>Always Allow</b>.','If asked to share health items, tap <b>Always Allow</b>. It can ask twice.','Come back here and look at the box below.'],
@@ -489,7 +489,8 @@ const A={
   'wiz-health'(){location.href='x-apple-health://'},
   'wiz-get'(){
     connect(S.code||newCode());copyText(S.code);render();
-    setTimeout(()=>{location.href=SHORTCUT_URL||'Himbing.shortcut'},350);
+    // never open the raw file inside the app: it shows as garbage text. Hand it to Safari, which downloads it.
+    setTimeout(()=>{location.href=SHORTCUT_URL||'x-safari-'+new URL('Himbing.shortcut',location.href).href},350);
   },
   'code-copy'(){if(!S.code)return;copyText(S.code);toast('Code copied')},
   'code-have'(){
