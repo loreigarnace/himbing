@@ -1,0 +1,14 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Get the Himbing shortcut</title>
+<style>body{margin:0;min-height:100vh;background:linear-gradient(#2a1a6e,#5b3fd6);color:#fff;font:17px/1.45 -apple-system,system-ui,sans-serif;display:flex;align-items:center;justify-content:center}
+main{max-width:340px;padding:28px}h1{font-size:26px;margin:0 0 10px}ol{padding-left:22px;margin:18px 0}li{margin:8px 0}
+a.b{display:block;text-align:center;background:#fff;color:#3a2399;font-weight:700;padding:16px;border-radius:18px;text-decoration:none;margin:22px 0 10px}small{opacity:.8}</style></head>
+<body><main><h1>Get the Himbing shortcut</h1>
+<p>Your Himbing code is already copied.</p>
+<a class="b" id="dl" href="Himbing.shortcut" download="Himbing.shortcut">Download the shortcut</a>
+<ol><li>Tap the button above, then <b>Download</b>.</li><li>Tap the small arrow in the address bar, then <b>Himbing</b>.</li><li>Tap <b>Set Up Shortcut</b>. When it asks for your code, press and hold the empty box and tap <b>Paste</b>.</li><li>Tap <b>Add Shortcut</b> (choose <b>Replace</b> if asked), then go back to Himbing.</li></ol>
+<small>If you see a page of scrambled letters instead, go back and tap the button again.</small>
+<script>
+// Hand Safari the file as a download, never as a page to show.
+fetch('Himbing.shortcut?x='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.blob():0).then(b=>{if(b)document.getElementById('dl').href=URL.createObjectURL(new Blob([b],{type:'application/octet-stream'}))}).catch(()=>{});
+</script></main></body></html>

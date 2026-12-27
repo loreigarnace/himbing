@@ -1,4 +1,4 @@
-const C = 'himbing-v24';
+const C = 'himbing-v25';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'health-script.txt'];
 // Always fetch fresh copies when installing, never the browser's 10-minute-old ones.
 self.addEventListener('install', e => {
@@ -14,6 +14,7 @@ self.addEventListener('fetch', e => {
   // slices (Range), so slices are cut from the saved whole file. That is what lets them play offline.
   if (/\/snd-[a-z]+\.m4a$/.test(new URL(e.request.url).pathname)) return e.respondWith(sound(e.request));
   if (e.request.headers.has('range')) return;
+  if (/\.shortcut$|\/get\.html$/.test(new URL(e.request.url).pathname)) return; // downloads go straight to the network
   e.respondWith(caches.open(C).then(async c => {
     const hit = await c.match(e.request, { ignoreSearch: true });
     const net = fetch(e.request, { cache: 'no-cache' }).then(r => { if (r.ok) c.put(e.request, r.clone()); return r; });
