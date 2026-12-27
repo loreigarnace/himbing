@@ -93,23 +93,27 @@ function readBackup_(k) {
 }
 
 // The catch-up replaces whatever this person sent before. Everybody's rows older than two days go.
-function savePast_(k, all) {
-  const mine = [...new Set(all.filter(s => LINE.test(s)))].slice(-MAX_PAST);
+// The catch-up comes in pieces: fresh (the first) clears this person's old rows, the rest add to them,
+// final (the last) writes a 'done' row so the app knows it may collect.
+function savePast_(k, all, fresh, final) {
+  const got = [...new Set(all.filter(s => LINE.test(s)))];
   const sh = tab_(PAST), now = Date.now(), stamp = new Date(now).toISOString();
   const lines = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(TAB);
   const bk = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(BACKUP);
   const known = room_(k, lines ? rows_(lines, 1) : [], bk ? rows_(bk, 1) : []);
   if (!known) { log_(k, all.length, 0, 0, 'no room for a new person'); return { ok: false, why: 'full' }; }
-  const keep = rows_(sh, 3).map(r => [String(r[0]), String(r[1]), String(r[2])])
-    .filter(r => r[0] !== k && CODE.test(r[0]) && now - Date.parse(r[2]) < 2 * 864e5)
-    .concat(mine.map(s => [k, s, stamp]));
+  const rows = rows_(sh, 3).map(r => [String(r[0]), String(r[1]), String(r[2])]).filter(r => CODE.test(r[0]) && now - Date.parse(r[2]) < 2 * 864e5);
+  const before = fresh ? [] : rows.filter(r => r[0] === k && LINE.test(r[1])).map(r => r[1]);
+  const mine = [...new Set(before.concat(got))].slice(-MAX_PAST);
+  const keep = rows.filter(r => r[0] !== k).concat(mine.map(s => [k, s, stamp]));
+  if (final) keep.push([k, 'done', stamp]);
   if (keep.length > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), keep.length - sh.getMaxRows() + 200);
   if (sh.getLastRow()) sh.getRange(1, 1, sh.getLastRow(), 3).clearContent();
   if (keep.length) sh.getRange(1, 1, keep.length, 3).setNumberFormat('@').setValues(keep);
   const bad = all.filter(s => !LINE.test(s));
-  log_(k, all.length, mine.length, mine.length, (bad[0] || '') + ' ; ' + (bad[1] || all[1] || ''));
+  log_(k, all.length, got.length, mine.length - before.length, (bad[0] || '') + ' ; ' + (bad[1] || all[1] || ''));
   SpreadsheetApp.flush();
-  return { ok: true, added: mine.length, past: true };
+  return { ok: true, added: mine.length - before.length, past: true };
 }
 
 function doPost(e) {
@@ -132,7 +136,7 @@ function doPost(e) {
       if (e1 > at && v1 > e1 && s.length === en.length && s.length === v.length) all = all.slice(0, at).concat(s.map((t, i) => t + '|' + en[i] + '|' + v[i]));
       else { log_(k, all.length, 0, 0, 'columns differ: ' + s.length + '/' + en.length + '/' + v.length + ' e.g. ' + (v[0] || '') + ' ; ' + (s[0] || '')); return out_({ ok: false, why: 'shape' }); }
     }
-    if (p.c) return out_(savePast_(k, all));
+    if (p.c) return out_(savePast_(k, all, !!p.n, !!p.f));
     const incoming = [...new Set(all.filter(s => LINE.test(s)))].slice(0, 2000);
     const rejected = all.find(s => !LINE.test(s));
     const sh = tab_(TAB), since = Date.now() - 30 * 864e5;
@@ -168,7 +172,11 @@ function doGet(e) {
   if (p.b) return out_({ ok: true, backup: readBackup_(k) });
   if (p.c) {
     const ps = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(PAST);
-    return out_({ ok: true, lines: ps ? rows_(ps, 2).filter(r => String(r[0]) === k && LINE.test(String(r[1]))).map(r => String(r[1])) : [] });
+    const mine = ps ? rows_(ps, 3).filter(r => String(r[0]) === k) : [];
+    // hand them over once the last piece is in, or once three quiet minutes say the run has ended
+    const last = Math.max(0, ...mine.map(r => Date.parse(String(r[2])) || 0));
+    const ready = mine.some(r => String(r[1]) === 'done') || (mine.length > 0 && Date.now() - last > 180e3);
+    return out_({ ok: true, waiting: ready ? 0 : mine.length, lines: ready ? mine.map(r => String(r[1])).filter(s => LINE.test(s)) : [] });
   }
   if (p.log) {
     const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(LOG);

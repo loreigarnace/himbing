@@ -154,7 +154,7 @@ details p{font-size:14px}
 <input id="file" type="file" accept="application/json,.json" hidden>
 <script>
 'use strict';
-const H=3600e3, KEY='himbing.v1', VERSION=17;
+const H=3600e3, KEY='himbing.v1', VERSION=18;
 const app=document.getElementById('app'), au=document.getElementById('au');
 const def=()=>({v:1,onboarded:false,name:'',need:8,wake:'07:00',sleeps:[],current:null,sync:{url:'',last:0},hidden:[],energy:{},wiz:0});
 // The shared Himbing mailbox. Not a secret: nothing is stored or returned without a person's private code.
@@ -722,7 +722,8 @@ async function pastCheck(tries=0){
   ui.pastBusy=false;let msg='Nothing arrived. Try again with your phone unlocked.';
   try{
     const b=await fetch(api('log=1'),{cache:'no-store'}).then(r=>r.json()),rows=(b.log||[]).filter(r=>Date.parse(r[0])>=S.past-2*60e3);
-    if(rows.some(r=>/columns differ/.test(r[5])))msg='Health sent something Himbing could not read. Tell Lorei.';
+    if(rows.some(r=>/himbing step/.test(r[5]))&&!rows.some(r=>/himbing catchup/.test(r[5])))msg='Health did not hand over your past sleep. Lorei can see where it stopped.';
+    else if(rows.some(r=>/columns differ/.test(r[5])))msg='Health sent something Himbing could not read. Tell Lorei.';
     else if(rows.some(r=>/himbing catchup/.test(r[5])))msg='Health had no past sleep to give.';
     else if(rows.length){S.oldSc=true;msg='Your Himbing shortcut is an older one. Get the new one below.'}
   }catch(e){}
