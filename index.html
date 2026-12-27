@@ -154,7 +154,7 @@ details p{font-size:14px}
 <input id="file" type="file" accept="application/json,.json" hidden>
 <script>
 'use strict';
-const H=3600e3, KEY='himbing.v1', VERSION=18;
+const H=3600e3, KEY='himbing.v1', VERSION=19;
 const app=document.getElementById('app'), au=document.getElementById('au');
 const def=()=>({v:1,onboarded:false,name:'',need:8,wake:'07:00',sleeps:[],current:null,sync:{url:'',last:0},hidden:[],energy:{},wiz:0});
 // The shared Himbing mailbox. Not a secret: nothing is stored or returned without a person's private code.
@@ -386,13 +386,13 @@ function vLog(){
   const tk=dkey(new Date()),L='SMTWTFS';
   const last7=days.slice(7).map(d=>m[dkey(d)]).filter(v=>v>=3);
   const avg=last7.length?last7.reduce((a,b)=>a+b,0)/last7.length:null;
-  const list=[...S.sleeps].sort((a,b)=>b.end-a.end).slice(0,30);
+  const all=[...S.sleeps].sort((a,b)=>b.end-a.end),list=all.slice(0,ui.allNights?400:30);
   return `<h1>Your nights</h1><div class="sub">${avg!=null?'Averaging '+fmtD(avg)+' over the last week.':'Log your first night to start.'}</div>
   <div class="card"><div class="bars"><div class="needline" style="bottom:${S.need/top*100}%"><span>need ${fmtD(S.need)}</span></div>
     ${days.map(d=>{const v=m[dkey(d)];return v==null?'<div class="bar none"></div>':`<div class="bar ${v<S.need-.5?'low':''}" style="height:${Math.min(100,v/top*100)}%"></div>`}).join('')}</div>
     <div class="days">${days.map(d=>`<span class="${dkey(d)===tk?'t':''}">${L[d.getDay()]}</span>`).join('')}</div></div>
   <button class="btn ghost" data-act="add" style="margin-bottom:14px">Add a night</button>
-  ${list.length?`<div class="card" style="padding:4px 18px">${list.map(s=>`<button class="entry" data-act="edit" data-id="${esc(s.id)}"><div class="grow"><b>${fmtD(dur(s))}</b><br><span>${new Date(s.end).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})} · ${fmtT(s.start)} – ${fmtT(s.end)}${s.src==='health'?' · from Health':''}</span></div><span>Edit</span></button>`).join('')}</div>`:''}`;
+  ${list.length?`<div class="card" style="padding:4px 18px">${list.map(s=>`<button class="entry" data-act="edit" data-id="${esc(s.id)}"><div class="grow"><b>${fmtD(dur(s))}</b><br><span>${new Date(s.end).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})} · ${fmtT(s.start)} – ${fmtT(s.end)}${s.src==='health'?' · from Health':''}</span></div><span>Edit</span></button>`).join('')}</div>${all.length>list.length?`<button class="btn ghost" data-act="nights-all" style="margin-bottom:14px">Show all ${all.length} nights</button>`:''}`:''}`;
 }
 const SOUNDS=[['rain','Soft rain',I.rain],['ocean','Slow waves',I.wave],['hum','Deep hum',I.hum],['air','Night air',I.air]];
 function vSounds(){
@@ -573,6 +573,7 @@ const A={
   'need+'(){S.own.need=true;S.need=Math.min(10,S.need+.25);save();render()},
   'own-need'(){S.own.need=true;save();render()},'own-wake'(){S.own.wake=true;save();render()},
   'learn-need'(){S.own.need=false;save();render()},'learn-wake'(){S.own.wake=false;save();render()},
+  'nights-all'(){ui.allNights=true;render()},
   'past-stop'(){clearTimeout(pastTimer);delete S.past;ui.pastBusy=false;save();render()},
   past(){
     if(!S.sync.url)return;
