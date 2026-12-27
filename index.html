@@ -154,7 +154,7 @@ details p{font-size:14px}
 <input id="file" type="file" accept="application/json,.json" hidden>
 <script>
 'use strict';
-const H=3600e3, KEY='himbing.v1', VERSION=21;
+const H=3600e3, KEY='himbing.v1', VERSION=22;
 const app=document.getElementById('app'), au=document.getElementById('au');
 const def=()=>({v:1,onboarded:false,name:'',need:8,wake:'07:00',sleeps:[],current:null,sync:{url:'',last:0},hidden:[],energy:{},wiz:0});
 // The shared Himbing mailbox. Not a secret: nothing is stored or returned without a person's private code.
@@ -373,14 +373,55 @@ function vEnergy(){
   const e=energy(),W=320,Hh=120,N=80;let p='';
   for(let i=0;i<=N;i++){const t=e.A*i/N;p+=(i?'L':'M')+(W*i/N).toFixed(1)+' '+(Hh-8-e.lvl(t)*96).toFixed(1)}
   const tn=(e.now-e.W)/H,show=tn>=0&&tn<=e.A,nx=W*tn/e.A,ny=Hh-8-e.lvl(tn)*96;
+  const sc=ui.scrub!=null?Math.max(0,Math.min(e.A,ui.scrub)):null,sx=sc!=null?W*sc/e.A:0,sy=sc!=null?Hh-8-e.lvl(sc)*96:0;
   return `<h1>Your energy today</h1><div class="sub">Based on waking at ${fmtT(e.W)} and your sleep debt.</div>
-  <div class="card"><svg viewBox="0 0 ${W} ${Hh+4}" style="width:100%;display:block;overflow:visible">
+  <div class="card"><div id="er" class="row" style="justify-content:space-between;align-items:baseline;margin-bottom:10px">${eRead(e,sc)}</div>
+  <svg id="ech" viewBox="0 0 ${W} ${Hh+4}" style="width:100%;display:block;overflow:visible;touch-action:pan-y;cursor:pointer;outline:none;-webkit-tap-highlight-color:transparent" role="slider" tabindex="0" aria-label="Energy through the day" aria-valuetext="${esc(eText(e,sc!=null?sc:Math.max(0,Math.min(e.A,tn))))}">
     <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d7a8ff" stop-opacity=".55"/><stop offset="1" stop-color="#d7a8ff" stop-opacity="0"/></linearGradient></defs>
     <path d="${p}L${W} ${Hh}L0 ${Hh}Z" fill="url(#g)"/><path d="${p}" fill="none" stroke="#fff" stroke-width="2.500" stroke-linecap="round"/>
-    ${show?`<line x1="${nx}" x2="${nx}" y1="${ny}" y2="${Hh}" stroke="rgba(255,255,255,.5)" stroke-dasharray="3 4"/><circle cx="${nx}" cy="${ny}" r="7" fill="#ffd66b" stroke="#fff" stroke-width="2.500"/>`:''}</svg>
-    <div class="row" style="justify-content:space-between;margin-top:6px"><span class="tag" style="margin:0">${fmtT(e.W)}</span><span class="tag" style="margin:0">${fmtT(e.W+e.A*H)}</span></div></div>
+    ${show?`<line x1="${nx}" x2="${nx}" y1="${ny}" y2="${Hh}" stroke="rgba(255,255,255,.5)" stroke-dasharray="3 4"/><circle cx="${nx}" cy="${ny}" r="7" fill="#ffd66b" stroke="#fff" stroke-width="2.500"/>`:''}
+    <g id="esc" style="${sc==null?'display:none':''}"><line id="esl" x1="${sx}" x2="${sx}" y1="0" y2="${Hh}" stroke="#fff" stroke-width="1.500"/><circle id="esd" cx="${sx}" cy="${sy}" r="8" fill="#fff" stroke="#d7a8ff" stroke-width="3"/></g>
+    <rect x="0" y="-10" width="${W}" height="${Hh+24}" fill="transparent"/></svg>
+    <div class="row" style="justify-content:space-between;margin-top:6px"><span class="tag" style="margin:0">${fmtT(e.W)}</span><span class="tag" style="margin:0">${fmtT(e.W+e.A*H)}</span></div>
+    <p style="margin:10px 0 0">Drag along the line to see any time of your day.</p></div>
   <div class="card">${e.Z.map(z=>`<div class="zone ${e.cur===z?'now':''}"><i style="background:${z.c}"></i><div class="grow"><div class="row" style="justify-content:space-between;gap:8px"><b>${z.name}${e.cur===z?' · now':''}</b><span class="t">${fmtT(z.a)} – ${fmtT(z.b)}</span></div><p>${z.tip}</p></div></div>`).join('')}</div>`;
 }
+// what the energy chart says at t hours after waking
+function eText(e,t){
+  const at=e.W+t*H,z=e.Z.find(z=>at>=z.a&&at<z.b);
+  return fmtT(at)+', '+Math.round(e.lvl(t)*100)+'% energy, '+(z?z.name:'Steady energy');
+}
+function eRead(e,sc){
+  const tn=(e.now-e.W)/H,inDay=tn>=0&&tn<=e.A,t=sc!=null?sc:Math.max(0,Math.min(e.A,tn)),at=e.W+t*H,z=e.Z.find(z=>at>=z.a&&at<z.b);
+  const head=sc!=null?fmtT(at):inDay?'Now':'Sleep time';
+  return `<div style="min-width:0"><div class="tag" style="margin:0 0 2px;white-space:nowrap">${head} · ${z?z.name:sc==null&&!inDay?'Resting':'Steady energy'}</div><div class="big" style="margin:0">${Math.round(e.lvl(t)*100)}%</div></div>${sc!=null?'<button class="btn small ghost" data-act="scrub-off" style="white-space:nowrap;flex:none;width:auto;padding:8px 14px">Back to now</button>':''}`;
+}
+// Drag on the chart: move the marker and the reading without redrawing the page.
+let eDrag=null;
+function eMove(ev){
+  const svg=document.getElementById('ech');if(!svg||!eDrag)return;
+  const r=svg.getBoundingClientRect(),e=eDrag,u=Math.max(0,Math.min(1,(ev.clientX-r.left)/r.width)),t=u*e.A;
+  ui.scrub=t;
+  const x=320*u,y=120-8-e.lvl(t)*96,g=document.getElementById('esc');
+  g.style.display='';
+  const l=document.getElementById('esl'),d=document.getElementById('esd');
+  l.setAttribute('x1',x);l.setAttribute('x2',x);d.setAttribute('cx',x);d.setAttribute('cy',y);
+  document.getElementById('er').innerHTML=eRead(e,t);svg.setAttribute('aria-valuetext',eText(e,t));
+}
+app.addEventListener('pointerdown',ev=>{
+  const svg=ev.target.closest&&ev.target.closest('#ech');if(!svg)return;
+  eDrag=energy();ui.drag=true;try{svg.setPointerCapture(ev.pointerId)}catch(x){}
+  eMove(ev);
+});
+app.addEventListener('pointermove',ev=>{if(eDrag)eMove(ev)});
+const eEnd=()=>{eDrag=null;ui.drag=false};
+app.addEventListener('pointerup',eEnd);app.addEventListener('pointercancel',eEnd);
+app.addEventListener('keydown',ev=>{
+  if(!ev.target.closest||!ev.target.closest('#ech'))return;
+  const step=ev.key==='ArrowRight'?.25:ev.key==='ArrowLeft'?-.25:0;if(!step)return;
+  const e=energy();ui.scrub=Math.max(0,Math.min(e.A,(ui.scrub!=null?ui.scrub:(e.now-e.W)/H)+step));ev.preventDefault();render();
+  const n=document.getElementById('ech');if(n)n.focus();
+});
 function vLog(){
   const m=totals(),days=lastDays(14),top=Math.max(S.need+2,...days.map(d=>m[dkey(d)]||0));
   const tk=dkey(new Date()),L='SMTWTFS';
@@ -576,6 +617,7 @@ const A={
   'own-need'(){S.own.need=true;save();render()},'own-wake'(){S.own.wake=true;save();render()},
   'learn-need'(){S.own.need=false;save();render()},'learn-wake'(){S.own.wake=false;save();render()},
   'nights-all'(){ui.allNights=true;render()},
+  'scrub-off'(){ui.scrub=null;render()},
   'past-stop'(){clearTimeout(pastTimer);delete S.past;ui.pastBusy=false;save();render()},
   past(){
     if(!S.sync.url)return;
@@ -583,7 +625,7 @@ const A={
     location.href='shortcuts://run-shortcut?name='+encodeURIComponent(SC_NAME)+'&input=text&text=catchup';
     pastTimer=setTimeout(()=>pastCheck(),8000);
   },
-  tab(el){ui.tab=el.dataset.v;ui.guide=false;ui.wiz=false;render();app.querySelector('.page').scrollTop=0},
+  tab(el){ui.tab=el.dataset.v;ui.guide=false;ui.wiz=false;ui.scrub=null;render();app.querySelector('.page').scrollTop=0},
   sleep(){S.current={start:Date.now()};save();render()},
   'cancel-sleep'(){if(!confirm('Cancel this sleep? The start time will be erased.'))return;S.current=null;save();render()},
   wake(){
@@ -850,7 +892,7 @@ document.addEventListener('visibilitychange',()=>{
   if(document.visibilityState==='visible'){sync();if(S.past)pastCheck();if(ui.wiz&&WIZ[S.wiz].rx){ui.rx=null;render();setTimeout(rxCheck,1500)}}else flushBackup();
   if(document.visibilityState==='visible'&&ui.snd&&au.paused){ui.snd=null;ui.stopAt=0}
   if(document.visibilityState==='visible'&&!ui.sheet&&!ui.guide&&!ui.wiz&&!document.activeElement.matches('input'))render()}); // the guide keeps its open steps while she switches apps
-setInterval(()=>{if(S.onboarded&&!ui.sheet&&!ui.guide&&!ui.wiz&&(ui.tab==='tonight'||ui.tab==='energy')&&!document.activeElement.matches('input'))render()},60e3);
+setInterval(()=>{if(S.onboarded&&!ui.sheet&&!ui.guide&&!ui.wiz&&(ui.tab==='tonight'||ui.tab==='energy')&&!ui.drag&&!document.activeElement.matches('input'))render()},60e3);
 if('serviceWorker' in navigator&&location.protocol==='https:'){
   const had=!!navigator.serviceWorker.controller;let reloaded=false;
   // a new version took over while the app is open: show it right away
