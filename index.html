@@ -154,7 +154,7 @@ details p{font-size:14px}
 <input id="file" type="file" accept="application/json,.json" hidden>
 <script>
 'use strict';
-const H=3600e3, KEY='himbing.v1', VERSION=13;
+const H=3600e3, KEY='himbing.v1', VERSION=14;
 const app=document.getElementById('app'), au=document.getElementById('au');
 const def=()=>({v:1,onboarded:false,name:'',need:8,wake:'07:00',sleeps:[],current:null,sync:{url:'',last:0},hidden:[],energy:{},wiz:0});
 // The shared Himbing mailbox. Not a secret: nothing is stored or returned without a person's private code.
@@ -400,6 +400,16 @@ function vSounds(){
   <div class="snd">${SOUNDS.map(s=>`<button aria-pressed="${ui.snd===s[0]}" class="tile ${ui.snd===s[0]?'on':''}" data-act="snd" data-v="${s[0]}"><span class="dot">${s[2]}</span>${s[1]}</button>`).join('')}</div>
   <div class="tag">Stop after</div><div class="chips">${[[15,'15 min'],[30,'30 min'],[60,'1 hour'],[0,'Keep playing']].map(c=>`<button aria-pressed="${ui.mins===c[0]}" class="chip ${ui.mins===c[0]?'on':''}" data-act="mins" data-v="${c[0]}">${c[1]}</button>`).join('')}</div>`;
 }
+function pastCard(){
+  if(!S.sync.url||S.pastDone)return '';
+  const get='<button class="btn small ghost" data-act="wiz-get">Get the new shortcut</button>';
+  const body=ui.pastBusy
+    ?`<p style="margin-bottom:12px">Waiting for your phone to send your past nights. This can take a minute or two. You can keep using Himbing meanwhile.</p><div class="row"><button class="btn small ghost" data-act="past">Try again</button><button class="btn small ghost" data-act="past-stop">Stop waiting</button></div>`
+    :S.oldSc
+    ?`<p style="margin-bottom:12px">Your Himbing shortcut is an older one that cannot do this yet. Tap <b>Get the new shortcut</b>. When it asks for your code, press and hold the box and tap Paste, then choose <b>Replace</b>. Come back and tap Try again.</p><div class="row">${get.replace(' ghost','')}<button class="btn small ghost" data-act="past">Try again</button></div>`
+    :`<p style="margin-bottom:12px">One tap brings in up to 3 months of sleep from Health, so your sleep need and wake-up time are learned from your real nights right away.</p><button class="btn small" data-act="past">Bring in 3 months</button><p style="margin:12px 0 0">Added the Himbing shortcut before Dec 27? Get the new one first, and choose Replace.</p>${get.replace('class="btn small ghost"','class="link" style="padding-bottom:0"')}`;
+  return `<div class="card"><div class="tag">Bring in your past nights</div>${body}</div>`;
+}
 function meLearn(){
   const L=learned(),left=n=>n+' more '+(n===1?'night':'nights');
   const need=!S.own.need&&L.need
@@ -414,7 +424,7 @@ function meLearn(){
       ${S.own.wake&&L.wake?'<button class="link" data-act="learn-wake" style="padding-bottom:0">Use what Himbing learned</button>':''}`;
   return `<div class="card"><div class="tag">Sleep I need each night</div>${need}</div>
   <div class="card"><div class="tag">Usual wake-up time</div>${wake}</div>
-  ${S.sync.url&&!S.pastDone?`<div class="card"><div class="tag">Bring in your past nights</div>${S.oldSc&&!ui.pastBusy?'<p style="margin-bottom:12px">Your Himbing shortcut is an older one that cannot do this yet. Get the new one: when it asks for your code, press and hold the box and tap Paste, then choose <b>Replace</b>. Then come back and try again.</p><div class="row"><button class="btn small" data-act="wiz-get">Get the new shortcut</button><button class="btn small ghost" data-act="past">Try again</button></div>':`<p style="margin-bottom:12px">${ui.pastBusy?'Waiting for your phone to send them. This can take a minute or two…':'One tap brings in up to 3 months of sleep from Health, so Himbing knows your real sleep need and wake-up time from day one.'}</p><button class="btn small ${ui.pastBusy?'ghost':''}" data-act="past">${ui.pastBusy?'Try again':'Bring in 3 months'}</button>`}</div>`:''}`;
+  ${pastCard()}`;
 }
 function vMe(){
   return `<h1>${esc(S.name||'You')}</h1><div class="sub">Your settings</div>
@@ -487,7 +497,7 @@ function vWiz(){
   ${w.code&&S.code?`<div class="card"><div class="tag">Your code</div><p style="word-break:break-all;color:#fff;font-weight:700;margin-bottom:12px">${S.code}</p><button class="btn small ghost" data-act="code-copy">Copy my code</button></div>`:''}
   ${w.rx?rxCard():''}
   ${w.help?`<div class="card fold guide"><details><summary>${w.help[0]}</summary><div class="in"><p>${w.help[1]}</p></div></details></div>`:''}
-  ${w.done&&!S.pastDone?`<div class="card"><div class="tag">One more good thing</div><p style="margin-bottom:12px">${ui.pastBusy?'Waiting for your phone to send your past nights. This can take a minute or two…':'Bring in up to 3 months of past sleep, so your sleep need and wake-up time are learned from your real nights right away.'}</p>${ui.pastBusy?'':'<button class="btn small" data-act="past">Bring in 3 months</button>'}</div>`:''}
+  ${w.done?pastCard():''}
   ${w.done?`<button class="btn" data-act="wiz-finish">Finish</button>`
     :w.pick&&!k?'':`<button class="btn ${w.btn?'ghost':''}" data-act="wiz-next">Done, next step</button>`}
   ${i>0?'<button class="link" data-act="wiz-prev">Back</button>':''}`;
@@ -563,6 +573,7 @@ const A={
   'need+'(){S.own.need=true;S.need=Math.min(10,S.need+.25);save();render()},
   'own-need'(){S.own.need=true;save();render()},'own-wake'(){S.own.wake=true;save();render()},
   'learn-need'(){S.own.need=false;save();render()},'learn-wake'(){S.own.wake=false;save();render()},
+  'past-stop'(){clearTimeout(pastTimer);delete S.past;ui.pastBusy=false;save();render()},
   past(){
     if(!S.sync.url)return;
     S.past=Date.now();save();ui.pastBusy=true;render();
