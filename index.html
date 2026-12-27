@@ -154,7 +154,7 @@ details p{font-size:14px}
 <input id="file" type="file" accept="application/json,.json" hidden>
 <script>
 'use strict';
-const H=3600e3, KEY='himbing.v1', VERSION=19;
+const H=3600e3, KEY='himbing.v1', VERSION=21;
 const app=document.getElementById('app'), au=document.getElementById('au');
 const def=()=>({v:1,onboarded:false,name:'',need:8,wake:'07:00',sleeps:[],current:null,sync:{url:'',last:0},hidden:[],energy:{},wiz:0});
 // The shared Himbing mailbox. Not a secret: nothing is stored or returned without a person's private code.
@@ -395,7 +395,9 @@ function vLog(){
   ${list.length?`<div class="card" style="padding:4px 18px">${list.map(s=>`<button class="entry" data-act="edit" data-id="${esc(s.id)}"><div class="grow"><b>${fmtD(dur(s))}</b><br><span>${new Date(s.end).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})} · ${fmtT(s.start)} – ${fmtT(s.end)}${s.src==='health'?' · from Health':''}</span></div><span>Edit</span></button>`).join('')}</div>${all.length>list.length?`<button class="btn ghost" data-act="nights-all" style="margin-bottom:14px">Show all ${all.length} nights</button>`:''}`:''}`;
 }
 const SOUNDS=[['rain','Soft rain',I.rain],['ocean','Slow waves',I.wave],['hum','Deep hum',I.hum],['air','Night air',I.air]];
+let sndWarm=false;
 function vSounds(){
+  if(!sndWarm){sndWarm=true;for(const k in SND)fetch(SND[k]).catch(()=>{})}
   return `<h1>Calm sounds</h1><div class="sub">Tap one to play. It keeps going with the screen locked.</div>
   <div class="snd">${SOUNDS.map(s=>`<button aria-pressed="${ui.snd===s[0]}" class="tile ${ui.snd===s[0]?'on':''}" data-act="snd" data-v="${s[0]}"><span class="dot">${s[2]}</span>${s[1]}</button>`).join('')}</div>
   <div class="tag">Stop after</div><div class="chips">${[[15,'15 min'],[30,'30 min'],[60,'1 hour'],[0,'Keep playing']].map(c=>`<button aria-pressed="${ui.mins===c[0]}" class="chip ${ui.mins===c[0]?'on':''}" data-act="mins" data-v="${c[0]}">${c[1]}</button>`).join('')}</div>`;
@@ -774,45 +776,75 @@ async function offerRestore(){
   }catch(e){}
 }
 
-/* ---- sounds: made on the phone, no downloads ---- */
-const wavCache={};
-function makeWav(kind){
-  const sr=22050,N=sr*20,F=sr,x=new Float32Array(N+F);
-  let b0=0,b1=0,b2=0,last=0,lp=0;
-  for(let i=0;i<N+F;i++){
-    const w=Math.random()*2-1;
-    if(kind==='hum'||kind==='ocean'){last=(last+.02*w)/1.02;x[i]=last*3.5}
-    else if(kind==='rain'){b0=.99765*b0+w*.0990460;b1=.96300*b1+w*.2965164;b2=.57000*b2+w*1.0526913;x[i]=(b0+b1+b2+w*.1848)*.16}
-    else{lp+=.12*(w-lp);x[i]=lp*.9}
-  }
-  for(let i=0;i<F;i++){const u=i/F;x[i]=x[i]*Math.sqrt(u)+x[N+i]*Math.sqrt(1-u)} // seamless loop
-  let peak=0;
-  for(let i=0;i<N;i++){
-    if(kind==='ocean')x[i]*=.25+.75*Math.pow(.5-.5*Math.cos(2*Math.PI*i/(sr*10)),1.5);
-    if(kind==='air')x[i]*=.7+.3*Math.sin(2*Math.PI*i/(sr*20));
-    peak=Math.max(peak,Math.abs(x[i]));
-  }
-  const buf=new ArrayBuffer(44+N*2),v=new DataView(buf),str=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};
-  str(0,'RIFF');v.setUint32(4,36+N*2,true);str(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
-  v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);str(36,'data');v.setUint32(40,N*2,true);
-  const g=.7/(peak||1);for(let i=0;i<N;i++)v.setInt16(44+i*2,Math.max(-1,Math.min(1,x[i]*g))*32767,true);
-  return URL.createObjectURL(new Blob([buf],{type:'audio/wav'}));
+/* ---- sounds: real recordings, one small file each, looped without a gap ----
+   <audio loop> on a compressed file leaves a tiny hole at each repeat. So the file plays at once (the tap
+   allows it), and meanwhile the app decodes it, blends its last 3 seconds into its first 3 and makes a
+   plain WAV that repeats with no join. It then moves the player onto that, at the same place. */
+const SND={rain:'snd-rain.m4a',ocean:'snd-waves.m4a',hum:'snd-hum.m4a',air:'snd-air.m4a'},XF=3,EDGE=.05;
+const wavCache={},wavBusy={};
+function loopWav(kind){
+  if(wavBusy[kind])return wavBusy[kind];
+  const job=(async()=>{
+    const res=await fetch(SND[kind]);if(!res.ok)throw new Error('file');
+    const bytes=await res.arrayBuffer();
+    const AC=window.OfflineAudioContext||window.webkitOfflineAudioContext,ctx=new AC(2,32000,32000);
+    const a=await new Promise((ok,no)=>{const pr=ctx.decodeAudioData(bytes,ok,no);if(pr&&pr.then)pr.then(ok,no)});
+    const sr=a.sampleRate,ch=Math.min(2,a.numberOfChannels),t=Math.round(EDGE*sr),F=Math.round(XF*sr),N=a.length-2*t-F;
+    if(N<F*2)throw new Error('short');
+    const buf=new ArrayBuffer(44+N*ch*2),v=new DataView(buf),str=(o,x)=>{for(let i=0;i<x.length;i++)v.setUint8(o+i,x.charCodeAt(i))};
+    str(0,'RIFF');v.setUint32(4,36+N*ch*2,true);str(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,ch,true);
+    v.setUint32(24,sr,true);v.setUint32(28,sr*ch*2,true);v.setUint16(32,ch*2,true);v.setUint16(34,16,true);str(36,'data');v.setUint32(40,N*ch*2,true);
+    for(let c=0;c<ch;c++){
+      const x=a.getChannelData(c);
+      for(let i=0;i<N;i++){
+        let y=x[t+i];
+        if(i<F){const u=i/F;y=y*Math.sqrt(u)+x[t+N+i]*Math.sqrt(1-u)} // the end melts into the start
+        v.setInt16(44+(i*ch+c)*2,Math.max(-1,Math.min(1,y))*32767,true);
+      }
+    }
+    return wavCache[kind]={url:URL.createObjectURL(new Blob([buf],{type:'audio/wav'})),len:N/sr};
+  })();
+  wavBusy[kind]=job;job.catch(()=>{delete wavBusy[kind]});
+  return job;
 }
-function stopSound(){au.pause();au.removeAttribute('src');au.load();ui.snd=null;ui.stopAt=0}
+let sndSwap=false,sndGen=0,sndMeta=null,sndWait=null;
+function stopSound(){sndGen++;sndWait=null;if(sndMeta){au.removeEventListener('loadedmetadata',sndMeta);sndMeta=null}au.pause();au.removeAttribute('src');au.load();ui.snd=null;ui.stopAt=0}
+// Move the player from the file onto the gapless loop, at the same place in the recording.
+function swapToLoop(kind,gen,w){
+  if(gen!==sndGen||ui.snd!==kind)return;            // she stopped it or picked another meanwhile
+  if(au.paused&&!au.error){ui.snd=null;ui.stopAt=0;if(ui.tab==='sounds')render();return} // the phone paused it (a call, another app): leave it stopped
+  if(document.visibilityState!=='visible'){sndWait=()=>swapToLoop(kind,gen,w);return} // never change the source while locked: do it when she is back
+  const at=au.error?0:au.currentTime-EDGE;
+  sndSwap=true;au.src=w.url;
+  if(sndMeta)au.removeEventListener('loadedmetadata',sndMeta);
+  sndMeta=()=>{sndMeta=null;try{if(at>XF&&at<w.len-1)au.currentTime=at}catch(e){}};
+  au.addEventListener('loadedmetadata',sndMeta,{once:true});
+  const pl=au.play(),done=()=>{if(gen===sndGen)sndSwap=false};
+  if(pl&&pl.then)pl.then(done,e=>{done();if(gen!==sndGen||(e&&e.name==='AbortError'))return;stopSound();sndSwap=false;render();toast('Could not play sound')});else sndSwap=false;
+}
 function playSound(kind){
-  if(ui.snd===kind&&!au.paused){stopSound();return render()}
-  au.src=wavCache[kind]||(wavCache[kind]=makeWav(kind));au.volume=1;
+  if(ui.snd===kind){stopSound();sndSwap=false;return render()}
+  stopSound();sndSwap=false;
+  const gen=sndGen,ready=wavCache[kind];
+  au.loop=true;au.src=ready?ready.url:SND[kind];au.volume=1;
   ui.snd=kind;ui.stopAt=ui.mins?Date.now()+ui.mins*60e3:0;
-  au.play().catch(()=>{stopSound();render();toast('Could not play sound')});
+  const first=au.play();
+  if(first&&first.catch)first.catch(e=>{if(gen!==sndGen||(e&&e.name==='AbortError'))return;if(ready){stopSound();render();toast('Could not play sound')}});
+  if(!ready)loopWav(kind).then(w=>swapToLoop(kind,gen,w),()=>{
+    if(gen!==sndGen||ui.snd!==kind)return;
+    // no loop could be made: keep the file playing if it is, otherwise say so
+    if(au.paused||au.error||au.readyState<3){stopSound();render();toast('Could not load that sound. Check your internet.')}
+  });
   if('mediaSession' in navigator){navigator.mediaSession.metadata=new MediaMetadata({title:SOUNDS.find(s=>s[0]===kind)[1],artist:'Himbing'});
     navigator.mediaSession.setActionHandler('pause',()=>{stopSound();render()})}
   render();
 }
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&sndWait){const f=sndWait;sndWait=null;f()}});
 au.addEventListener('timeupdate',()=>{
   if(!ui.stopAt)return;const left=ui.stopAt-Date.now();
   if(left<=0){stopSound();if(ui.tab==='sounds')render()}else if(left<8000)au.volume=Math.max(0,left/8000);
 });
-au.addEventListener('pause',()=>{if(ui.snd&&!au.ended&&document.visibilityState==='visible'&&au.paused){ui.snd=null;ui.stopAt=0;if(ui.tab==='sounds')render()}});
+au.addEventListener('pause',()=>{if(sndSwap)return;if(ui.snd&&!au.ended&&document.visibilityState==='visible'&&au.paused){ui.snd=null;ui.stopAt=0;if(ui.tab==='sounds')render()}});
 
 document.addEventListener('visibilitychange',()=>{
   if(document.visibilityState==='visible'){sync();if(S.past)pastCheck();if(ui.wiz&&WIZ[S.wiz].rx){ui.rx=null;render();setTimeout(rxCheck,1500)}}else flushBackup();
