@@ -1,4 +1,4 @@
-const C = 'himbing-v25';
+const C = 'himbing-v26';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'health-script.txt'];
 // Always fetch fresh copies when installing, never the browser's 10-minute-old ones.
 self.addEventListener('install', e => {
@@ -24,7 +24,7 @@ self.addEventListener('fetch', e => {
   }));
 });
 
-const SOUNDS = 'snd-v1';
+const SOUNDS = 'snd-v2';
 async function sound(req) {
   const url = req.url.split('?')[0], c = await caches.open(SOUNDS);
   let hit = await c.match(url);

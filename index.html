@@ -154,7 +154,7 @@ details p{font-size:14px}
 <input id="file" type="file" accept="application/json,.json" hidden>
 <script>
 'use strict';
-const H=3600e3, KEY='himbing.v1', VERSION=25;
+const H=3600e3, KEY='himbing.v1', VERSION=26;
 const app=document.getElementById('app'), au=document.getElementById('au');
 const def=()=>({v:1,onboarded:false,name:'',need:8,wake:'07:00',sleeps:[],current:null,sync:{url:'',last:0},hidden:[],energy:{},wiz:0});
 // The shared Himbing mailbox. Not a secret: nothing is stored or returned without a person's private code.
@@ -515,6 +515,8 @@ const WIZ=[
      other:['Why when the watch app closes?','Your night reaches Health when you open the watch app and it syncs. The helper runs right after, when you leave that app, while your phone is still unlocked.']}},
   {t:'All set',p:'From now on your nights show up here by themselves. Nothing to remember.',done:true,rx:true}
 ];
+// The shortcut ran and Health had calories but no sleep at all, and nothing has ever arrived: she logs by hand.
+const noSleep=()=>!!(ui.rx&&!ui.rx.fail&&ui.rx.ranS&&!ui.rx.sleep&&!S.sleeps.some(x=>x.src==='health'));
 function rxCard(){
   const r=ui.rx;
   if(!r)return `<div class="card"><div class="tag">What your phone has sent</div><p>Checking…</p></div>`;
@@ -522,7 +524,7 @@ function rxCard(){
   const row=(ok,t)=>`<p style="margin:0 0 8px;color:${ok?'#fff':'var(--soft)'}"><b>${ok?'✓':'…'}</b> ${t}</p>`;
   return `<div class="card"><div class="tag">What your phone has sent</div>
     ${row(r.energy,r.energy?'Calories arrived':r.ranE?'It ran, but Health had no calories to give':'No calories yet')}
-    ${row(r.sleep,r.sleep?'Sleep arrived: '+r.nights+(r.nights===1?' night':' nights'):r.ranS?'It ran, but Health had no sleep to give. Check step 1.':r.energy||r.ranE?'Sleep has not arrived. Run it again, phone unlocked.':'No sleep yet')}
+    ${row(r.sleep,r.sleep?'Sleep arrived: '+r.nights+(r.nights===1?' night':' nights'):r.ranS?(ui.wiz&&WIZ[S.wiz].done?'Health has no sleep to give. That is fine if you do not wear a watch to bed: add your nights in Nights.':'It ran, but Health had no sleep to give. Check step 1.'):r.energy||r.ranE?'Sleep has not arrived. Run it again, phone unlocked.':'No sleep yet')}
     ${!r.energy&&!r.sleep&&!r.ranE&&!r.ranS?'<p style="margin:0 0 12px">Nothing has arrived. Run the shortcut, wait for it to finish, then check again.</p>':''}
     <button class="btn small ghost" data-act="rx-check">Check again</button></div>`;
 }
@@ -544,14 +546,14 @@ function vWiz(){
   const i=S.wiz,w0=WIZ[i],k=w0.pick?S.watch:'',w=w0.pick?{...w0,btn:k?w0.btn:null,todo:k?w0.todos[k]:null,help:k?w0.helps[k]:null}:w0;
   return `<button class="back" data-act="wiz-close">‹ Close</button><div class="tag" style="margin:0">Step ${i+1} of ${WIZ.length}</div>
   <div class="steps">${WIZ.map((_,k)=>`<i class="${k<=i?'on':''}"></i>`).join('')}</div>
-  <h1>${w.t}</h1><div class="sub">${w.p}</div>
+  <h1>${w.t}</h1><div class="sub">${w.done&&noSleep()?'Your calories now arrive by themselves. Health has no sleep for you, so add each night yourself in Nights. It takes a few seconds.':w.p}</div>
   ${w.pick?`<div class="row" style="margin-bottom:18px"><button class="btn small ${k==='apple'?'':'ghost'}" data-act="watch" data-v="apple" aria-pressed="${k==='apple'}">Apple Watch or none</button><button class="btn small ${k==='other'?'':'ghost'}" data-act="watch" data-v="other" aria-pressed="${k==='other'}">Another watch</button></div>`:''}
   ${w.btn?`<button class="btn" data-act="${w.btn[1]}" style="margin-bottom:18px">${w.btn[0]}</button>`:''}
   ${w.todo?`<div class="card"><div class="tag">Then do this</div><ol class="todo">${w.todo.map(x=>`<li>${x}</li>`).join('')}</ol></div>`:''}
   ${w.code&&S.code?`<div class="card"><div class="tag">Your code</div><p style="word-break:break-all;color:#fff;font-weight:700;margin-bottom:12px">${S.code}</p><button class="btn small ghost" data-act="code-copy">Copy my code</button></div>`:''}
   ${w.rx?rxCard():''}
   ${w.help?`<div class="card fold guide"><details><summary>${w.help[0]}</summary><div class="in"><p>${w.help[1]}</p></div></details></div>`:''}
-  ${w.done?pastCard():''}
+  ${w.done&&!noSleep()?pastCard():''}
   ${w.done?`<button class="btn" data-act="wiz-finish">Finish</button>`
     :w.pick&&!k?'':`<button class="btn ${w.btn?'ghost':''}" data-act="wiz-next">Done, next step</button>`}
   ${i>0?'<button class="link" data-act="wiz-prev">Back</button>':''}`;
