@@ -1,11 +1,11 @@
-const C = 'himbing-v22';
+const C = 'himbing-v24';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'health-script.txt'];
 // Always fetch fresh copies when installing, never the browser's 10-minute-old ones.
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(C).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('himbing-') && k !== C).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => (k.startsWith('himbing-') && k !== C) || (k.startsWith('snd-') && k !== SOUNDS)).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
 // Online: always the newest app. Offline or slow: the saved copy.
 self.addEventListener('fetch', e => {

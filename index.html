@@ -154,7 +154,7 @@ details p{font-size:14px}
 <input id="file" type="file" accept="application/json,.json" hidden>
 <script>
 'use strict';
-const H=3600e3, KEY='himbing.v1', VERSION=22;
+const H=3600e3, KEY='himbing.v1', VERSION=24;
 const app=document.getElementById('app'), au=document.getElementById('au');
 const def=()=>({v:1,onboarded:false,name:'',need:8,wake:'07:00',sleeps:[],current:null,sync:{url:'',last:0},hidden:[],energy:{},wiz:0});
 // The shared Himbing mailbox. Not a secret: nothing is stored or returned without a person's private code.
@@ -186,6 +186,7 @@ function clean(d){
   if(!u&&d.sync&&d.sync.url)o.moved=true; // connected the old way: ask her to set up once more
   if(d.moved===true)o.moved=true;
   if(d.oldSc===true)o.oldSc=true;
+  if(d.route==='stream'||d.route==='direct'||d.route==='classic')o.route=d.route;
   if(d.watch==='apple'||d.watch==='other')o.watch=d.watch;
   if(d.hold===true&&u)o.hold=true;if(d.shut===true)o.shut=true;
   o.sync={url:u,last:u&&isFinite(d.sync.last)?+d.sync.last:0};
@@ -375,8 +376,8 @@ function vEnergy(){
   const tn=(e.now-e.W)/H,show=tn>=0&&tn<=e.A,nx=W*tn/e.A,ny=Hh-8-e.lvl(tn)*96;
   const sc=ui.scrub!=null?Math.max(0,Math.min(e.A,ui.scrub)):null,sx=sc!=null?W*sc/e.A:0,sy=sc!=null?Hh-8-e.lvl(sc)*96:0;
   return `<h1>Your energy today</h1><div class="sub">Based on waking at ${fmtT(e.W)} and your sleep debt.</div>
-  <div class="card"><div id="er" class="row" style="justify-content:space-between;align-items:baseline;margin-bottom:10px">${eRead(e,sc)}</div>
-  <svg id="ech" viewBox="0 0 ${W} ${Hh+4}" style="width:100%;display:block;overflow:visible;touch-action:pan-y;cursor:pointer;outline:none;-webkit-tap-highlight-color:transparent" role="slider" tabindex="0" aria-label="Energy through the day" aria-valuetext="${esc(eText(e,sc!=null?sc:Math.max(0,Math.min(e.A,tn))))}">
+  <div class="card"><div id="er" class="row" style="justify-content:space-between;align-items:center;min-height:50px;margin-bottom:10px">${eRead(e,sc)}</div>
+  <svg id="ech" viewBox="0 0 ${W} ${Hh+4}" style="width:100%;display:block;overflow:visible;touch-action:pan-y;cursor:pointer;outline:none;-webkit-tap-highlight-color:transparent" role="slider" tabindex="0" aria-valuemin="0" aria-valuemax="${e.A.toFixed(2)}" aria-valuenow="${(sc!=null?sc:Math.max(0,Math.min(e.A,tn))).toFixed(2)}" aria-label="Energy through the day" aria-valuetext="${esc(eText(e,sc!=null?sc:Math.max(0,Math.min(e.A,tn))))}">
     <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d7a8ff" stop-opacity=".55"/><stop offset="1" stop-color="#d7a8ff" stop-opacity="0"/></linearGradient></defs>
     <path d="${p}L${W} ${Hh}L0 ${Hh}Z" fill="url(#g)"/><path d="${p}" fill="none" stroke="#fff" stroke-width="2.500" stroke-linecap="round"/>
     ${show?`<line x1="${nx}" x2="${nx}" y1="${ny}" y2="${Hh}" stroke="rgba(255,255,255,.5)" stroke-dasharray="3 4"/><circle cx="${nx}" cy="${ny}" r="7" fill="#ffd66b" stroke="#fff" stroke-width="2.500"/>`:''}
@@ -406,20 +407,29 @@ function eMove(ev){
   g.style.display='';
   const l=document.getElementById('esl'),d=document.getElementById('esd');
   l.setAttribute('x1',x);l.setAttribute('x2',x);d.setAttribute('cx',x);d.setAttribute('cy',y);
-  document.getElementById('er').innerHTML=eRead(e,t);svg.setAttribute('aria-valuetext',eText(e,t));
+  document.getElementById('er').innerHTML=eRead(e,t);svg.setAttribute('aria-valuetext',eText(e,t));svg.setAttribute('aria-valuenow',t.toFixed(2));
 }
+// A sideways drag scrubs; an up-down swipe is left to scroll the page; a plain tap jumps the marker there.
 app.addEventListener('pointerdown',ev=>{
   const svg=ev.target.closest&&ev.target.closest('#ech');if(!svg)return;
-  eDrag=energy();ui.drag=true;try{svg.setPointerCapture(ev.pointerId)}catch(x){}
-  eMove(ev);
+  eDrag=energy();eDrag.x0=ev.clientX;eDrag.y0=ev.clientY;eDrag.on=ev.pointerType==='mouse';ui.drag=true;
+  try{svg.setPointerCapture(ev.pointerId)}catch(x){}
+  if(eDrag.on)eMove(ev);
 });
-app.addEventListener('pointermove',ev=>{if(eDrag)eMove(ev)});
+app.addEventListener('pointermove',ev=>{
+  if(!eDrag)return;
+  if(!eDrag.on){const dx=Math.abs(ev.clientX-eDrag.x0),dy=Math.abs(ev.clientY-eDrag.y0);if(dx>6&&dx>dy)eDrag.on=true}
+  if(eDrag.on)eMove(ev);
+});
 const eEnd=()=>{eDrag=null;ui.drag=false};
-app.addEventListener('pointerup',eEnd);app.addEventListener('pointercancel',eEnd);
+app.addEventListener('pointerup',ev=>{if(eDrag)eMove(ev);eEnd()});
+app.addEventListener('pointercancel',eEnd);
 app.addEventListener('keydown',ev=>{
   if(!ev.target.closest||!ev.target.closest('#ech'))return;
-  const step=ev.key==='ArrowRight'?.25:ev.key==='ArrowLeft'?-.25:0;if(!step)return;
-  const e=energy();ui.scrub=Math.max(0,Math.min(e.A,(ui.scrub!=null?ui.scrub:(e.now-e.W)/H)+step));ev.preventDefault();render();
+  const k=ev.key,e=energy(),cur=ui.scrub!=null?ui.scrub:(e.now-e.W)/H;
+  const to=k==='ArrowRight'||k==='ArrowUp'?cur+.25:k==='ArrowLeft'||k==='ArrowDown'?cur-.25:k==='Home'?0:k==='End'?e.A:null;
+  if(to==null)return;
+  ui.scrub=Math.max(0,Math.min(e.A,to));ev.preventDefault();render();
   const n=document.getElementById('ech');if(n)n.focus();
 });
 function vLog(){
@@ -439,9 +449,10 @@ const SOUNDS=[['rain','Soft rain',I.rain],['ocean','Slow waves',I.wave],['hum','
 let sndWarm=false;
 function vSounds(){
   if(!sndWarm){sndWarm=true;for(const k in SND)fetch(SND[k]).catch(()=>{})}
-  return `<h1>Calm sounds</h1><div class="sub">Tap one to play. It keeps going with the screen locked.</div>
+  return `<h1>Calm sounds</h1><div class="sub">Tap one to play, tap again to stop. It fades in and out, and keeps going with the screen locked.</div>
   <div class="snd">${SOUNDS.map(s=>`<button aria-pressed="${ui.snd===s[0]}" class="tile ${ui.snd===s[0]?'on':''}" data-act="snd" data-v="${s[0]}"><span class="dot">${s[2]}</span>${s[1]}</button>`).join('')}</div>
-  <div class="tag">Stop after</div><div class="chips">${[[15,'15 min'],[30,'30 min'],[60,'1 hour'],[0,'Keep playing']].map(c=>`<button aria-pressed="${ui.mins===c[0]}" class="chip ${ui.mins===c[0]?'on':''}" data-act="mins" data-v="${c[0]}">${c[1]}</button>`).join('')}</div>`;
+  <div class="tag">Stop after</div><div class="chips">${[[15,'15 min'],[30,'30 min'],[60,'1 hour'],[0,'Keep playing']].map(c=>`<button aria-pressed="${ui.mins===c[0]}" class="chip ${ui.mins===c[0]?'on':''}" data-act="mins" data-v="${c[0]}">${c[1]}</button>`).join('')}</div>
+  <div class="card fold" style="margin-top:18px"><details><summary>Sound stops when the screen locks?</summary><p style="margin:10px 0 12px">iPhones differ in how they keep sound going. Tap below to try another way, then play a sound and lock the screen for a minute. ${sndRoute()==='classic'?'You are on the simple player now: it keeps playing, but starts and stops without a fade.':'Way '+(ROUTES.indexOf(sndRoute())+1)+' of 3 is on.'}</p><button class="btn small ghost" data-act="snd-route">Try another way</button></details></div>`;
 }
 function pastCard(){
   if(!S.sync.url||S.pastDone)return '';
@@ -666,7 +677,12 @@ const A={
   'sync-off'(){if(!confirm('Stop getting nights from Apple Health? Nights already here stay.'))return;S.sync={url:'',last:0};S.wiz=0;save();render()},
   'sync-now'(){sync(true)},
   snd(el){playSound(el.dataset.v)},
-  mins(el){ui.mins=+el.dataset.v;ui.stopAt=ui.snd&&ui.mins?Date.now()+ui.mins*60e3:0;render()}
+  mins(el){ui.mins=+el.dataset.v;ui.stopAt=ui.snd&&ui.mins?Date.now()+ui.mins*60e3:0;scheduleSleep();render()},
+  'snd-route'(){
+    const i=ROUTES.indexOf(sndRoute());S.route=ROUTES[(i+1)%ROUTES.length];save();
+    const was=ui.snd;stopSound(true);render();
+    toast(S.route==='classic'?'Switched to the simple player. It cannot fade, but try it locked.':'Switched. Tap a sound and try locking the screen again.');
+  }
 };
 app.addEventListener('click',ev=>{const el=ev.target.closest('[data-act]');if(el&&A[el.dataset.act])A[el.dataset.act](el,ev)});
 app.addEventListener('change',ev=>{
@@ -743,7 +759,7 @@ function mergeHealth(list,days=20){
 }
 // The one-time catch-up: after she taps the button the Shortcut sends 90 days to a side tab; collect it here.
 let pastTimer=0;
-function render2(){if(!ui.sheet&&!(document.activeElement&&document.activeElement.matches('input')))render()}
+function render2(){if(!ui.sheet&&!ui.drag&&!(document.activeElement&&document.activeElement.matches('input')))render()}
 async function pastCheck(tries=0){
   clearTimeout(pastTimer);
   if(!S.sync.url||!S.past){ui.pastBusy=false;return}
@@ -783,7 +799,7 @@ async function sync(force){
     if(!j||!Array.isArray(j.lines))throw 0;
     if(S.sync.url!==u)return;
     const n=mergeHealth(parseHealth(j.lines));mergeEnergy(parseEnergy(j.lines));S.sync.last=Date.now();save();
-    if(!ui.sheet&&!ui.guide&&!ui.wiz&&!(document.activeElement&&document.activeElement.matches('input')))render();
+    if(!ui.sheet&&!ui.guide&&!ui.wiz&&!ui.drag&&!(document.activeElement&&document.activeElement.matches('input')))render();
     if(n)toast(n===1?'New night added from Health':n+' nights added from Health');
     else if(force)toast('Up to date');
   }catch(e){if(force)toast('Could not check. Are you online?')}
@@ -818,79 +834,194 @@ async function offerRestore(){
   }catch(e){}
 }
 
-/* ---- sounds: real recordings, one small file each, looped without a gap ----
-   <audio loop> on a compressed file leaves a tiny hole at each repeat. So the file plays at once (the tap
-   allows it), and meanwhile the app decodes it, blends its last 3 seconds into its first 3 and makes a
-   plain WAV that repeats with no join. It then moves the player onto that, at the same place. */
+/* ---- sounds: real recordings, faded in and out, looped without a gap ----
+   An iPhone ignores volume changes on an ordinary <audio> player, so it can only start and stop abruptly.
+   The sound therefore runs through Web Audio: a looping buffer (no join at the repeat) and a gain that fades.
+   Three ways to send it to the speaker, because iPhones differ and none can be tested from a desk:
+     stream : Web Audio -> a media stream -> the <audio> element (iOS treats it like any playing audio)
+     direct : Web Audio -> the speaker, with the audio session set to "playback"
+     classic: the plain <audio> loop of before. No fades, but the most basic.
+   Me can switch between them from the Sounds page if the sound stops when the screen locks. */
 const SND={rain:'snd-rain.m4a',ocean:'snd-waves.m4a',hum:'snd-hum.m4a',air:'snd-air.m4a'},XF=3,EDGE=.05;
-const wavCache={},wavBusy={};
-function loopWav(kind){
-  if(wavBusy[kind])return wavBusy[kind];
+const FADE_IN=3,FADE_OUT=2.5,SWITCH=2,SLEEP_FADE=30,ROUTES=['stream','direct','classic'];
+const sndRoute=()=>ROUTES.includes(S.route)?S.route:'stream';
+const pcm={},pcmBusy={};       // decoded, loop-ready sound per kind: {sr, ch:[Float32Array], n}
+function loopPcm(kind){
+  if(pcm[kind])return Promise.resolve(pcm[kind]);
+  if(pcmBusy[kind])return pcmBusy[kind];
   const job=(async()=>{
     const res=await fetch(SND[kind]);if(!res.ok)throw new Error('file');
     const bytes=await res.arrayBuffer();
-    const AC=window.OfflineAudioContext||window.webkitOfflineAudioContext,ctx=new AC(2,32000,32000);
-    const a=await new Promise((ok,no)=>{const pr=ctx.decodeAudioData(bytes,ok,no);if(pr&&pr.then)pr.then(ok,no)});
-    const sr=a.sampleRate,ch=Math.min(2,a.numberOfChannels),t=Math.round(EDGE*sr),F=Math.round(XF*sr),N=a.length-2*t-F;
+    const OC=window.OfflineAudioContext||window.webkitOfflineAudioContext,oc=new OC(2,32000,32000);
+    const a=await new Promise((ok,no)=>{const pr=oc.decodeAudioData(bytes,ok,no);if(pr&&pr.then)pr.then(ok,no)});
+    const sr=a.sampleRate,nch=Math.min(2,a.numberOfChannels),t=Math.round(EDGE*sr),F=Math.round(XF*sr),N=a.length-2*t-F;
     if(N<F*2)throw new Error('short');
-    const buf=new ArrayBuffer(44+N*ch*2),v=new DataView(buf),str=(o,x)=>{for(let i=0;i<x.length;i++)v.setUint8(o+i,x.charCodeAt(i))};
-    str(0,'RIFF');v.setUint32(4,36+N*ch*2,true);str(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,ch,true);
-    v.setUint32(24,sr,true);v.setUint32(28,sr*ch*2,true);v.setUint16(32,ch*2,true);v.setUint16(34,16,true);str(36,'data');v.setUint32(40,N*ch*2,true);
-    for(let c=0;c<ch;c++){
-      const x=a.getChannelData(c);
-      for(let i=0;i<N;i++){
-        let y=x[t+i];
-        if(i<F){const u=i/F;y=y*Math.sqrt(u)+x[t+N+i]*Math.sqrt(1-u)} // the end melts into the start
-        v.setInt16(44+(i*ch+c)*2,Math.max(-1,Math.min(1,y))*32767,true);
-      }
+    const ch=[];
+    for(let c=0;c<nch;c++){
+      const x=a.getChannelData(c),y=new Float32Array(N);
+      for(let i=0;i<N;i++){let v=x[t+i];if(i<F){const u=i/F;v=v*Math.sqrt(u)+x[t+N+i]*Math.sqrt(1-u)}y[i]=v} // the end melts into the start
+      ch.push(y);
     }
-    return wavCache[kind]={url:URL.createObjectURL(new Blob([buf],{type:'audio/wav'})),len:N/sr};
+    return pcm[kind]={sr,ch,n:N};
   })();
-  wavBusy[kind]=job;job.catch(()=>{delete wavBusy[kind]});
+  pcmBusy[kind]=job;job.catch(()=>{delete pcmBusy[kind]});
   return job;
 }
-let sndSwap=false,sndGen=0,sndMeta=null,sndWait=null;
-function stopSound(){sndGen++;sndWait=null;if(sndMeta){au.removeEventListener('loadedmetadata',sndMeta);sndMeta=null}au.pause();au.removeAttribute('src');au.load();ui.snd=null;ui.stopAt=0}
-// Move the player from the file onto the gapless loop, at the same place in the recording.
-function swapToLoop(kind,gen,w){
-  if(gen!==sndGen||ui.snd!==kind)return;            // she stopped it or picked another meanwhile
-  if(au.paused&&!au.error){ui.snd=null;ui.stopAt=0;if(ui.tab==='sounds')render();return} // the phone paused it (a call, another app): leave it stopped
-  if(document.visibilityState!=='visible'){sndWait=()=>swapToLoop(kind,gen,w);return} // never change the source while locked: do it when she is back
-  const at=au.error?0:au.currentTime-EDGE;
-  sndSwap=true;au.src=w.url;
-  if(sndMeta)au.removeEventListener('loadedmetadata',sndMeta);
-  sndMeta=()=>{sndMeta=null;try{if(at>XF&&at<w.len-1)au.currentTime=at}catch(e){}};
-  au.addEventListener('loadedmetadata',sndMeta,{once:true});
-  const pl=au.play(),done=()=>{if(gen===sndGen)sndSwap=false};
-  if(pl&&pl.then)pl.then(done,e=>{done();if(gen!==sndGen||(e&&e.name==='AbortError'))return;stopSound();sndSwap=false;render();toast('Could not play sound')});else sndSwap=false;
+// classic route only: the same loop as a WAV the <audio> element can repeat
+const wavUrl={};
+function loopWav(kind){
+  return loopPcm(kind).then(p=>{
+    if(wavUrl[kind])return wavUrl[kind];
+    const N=p.n,nch=p.ch.length,buf=new ArrayBuffer(44+N*nch*2),v=new DataView(buf),str=(o,x)=>{for(let i=0;i<x.length;i++)v.setUint8(o+i,x.charCodeAt(i))};
+    str(0,'RIFF');v.setUint32(4,36+N*nch*2,true);str(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,nch,true);
+    v.setUint32(24,p.sr,true);v.setUint32(28,p.sr*nch*2,true);v.setUint16(32,nch*2,true);v.setUint16(34,16,true);str(36,'data');v.setUint32(40,N*nch*2,true);
+    for(let c=0;c<nch;c++)for(let i=0;i<N;i++)v.setInt16(44+(i*nch+c)*2,Math.max(-1,Math.min(1,p.ch[c][i]))*32767,true);
+    return wavUrl[kind]=URL.createObjectURL(new Blob([buf],{type:'audio/wav'}));
+  });
+}
+
+let E=null,sndGen=0;           // E: the running engine {ctx, master, route, voice, off}
+// A gain that knows where it is, so a fade can turn round halfway without a jump.
+function ramper(ctx,node){
+  let a=0,b=0,t0=0,t1=0;node.gain.value=0;
+  const at=t=>t>=t1?b:a+(b-a)*(t-t0)/Math.max(1e-6,t1-t0);
+  const f=(to,dur,from)=>{
+    const g=node.gain,t=from!=null?from:ctx.currentTime,v=at(t);
+    g.cancelScheduledValues(t);g.setValueAtTime(v,t);g.linearRampToValueAtTime(to,t+dur);
+    a=v;b=to;t0=t;t1=t+dur;
+  };
+  f.now=()=>at(ctx.currentTime);
+  return f;
+}
+function closeEngine(){
+  const e=E;E=null;if(!e)return;
+  clearTimeout(e.off);clearTimeout(e.watch);
+  try{if(e.voice)e.voice.src.stop()}catch(x){}
+  try{e.ctx.onstatechange=null;e.ctx.close()}catch(x){}
+  try{au.pause();au.srcObject=null}catch(x){}
+}
+function openEngine(route){    // inside the tap: nothing may wait before play() and resume()
+  try{
+    try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(x){} // plays on silent, and with the screen locked
+    const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return null;
+    const ctx=new AC(),master=ctx.createGain(),sleep=ctx.createGain(),e={ctx,master,sleep,route,voice:null,off:0,watch:0,fade:null,s:null,stopping:false,born:Date.now()};
+    master.connect(sleep); // voice -> master (tap fades) -> sleep (timer fade) -> out
+    e.fade=ramper(ctx,master);
+    let playing=Promise.resolve();
+    if(route==='stream'){
+      const out=ctx.createMediaStreamDestination();sleep.connect(out); // never also to ctx.destination
+      au.loop=false;au.removeAttribute('src');au.srcObject=out.stream;au.volume=1;
+      playing=au.play()||playing;
+    }else{try{au.pause();au.removeAttribute('src');au.srcObject=null;au.load()}catch(x){}sleep.connect(ctx.destination)} // also silences a leftover plain player
+    E=e;
+    Promise.all([playing,ctx.resume()]).catch(()=>{if(E===e)engineFailed()});
+    e.watch=setTimeout(()=>{if(E===e&&ctx.state!=='running')engineFailed()},2500); // resume() can hang without failing
+    ctx.onstatechange=()=>{
+      if(E!==e)return;
+      if(ctx.state==='running')scheduleSleep(); // the audio clock stood still during a call: line the timer up again
+      else if(ctx.state!=='closed'&&document.visibilityState==='visible')ctx.resume().catch(()=>{});
+    };
+    return e;
+  }catch(x){closeEngine();return null}
+}
+// The engine would not start: play the plain way this once, so she still gets her sound.
+function engineFailed(){const kind=ui.snd;closeEngine();if(kind)playClassic(kind,sndGen)}
+function setNowPlaying(kind){
+  if(!('mediaSession' in navigator))return;
+  try{
+    navigator.mediaSession.metadata=new MediaMetadata({title:SOUNDS.find(s=>s[0]===kind)[1],artist:'Himbing'});
+    for(const k of ['pause','stop'])navigator.mediaSession.setActionHandler(k,()=>{stopSound();if(ui.tab==='sounds')render()});
+    navigator.mediaSession.playbackState='playing';
+  }catch(x){}
+}
+// The sleep timer: the fade and the stop sit on the audio clock, so they happen with the phone locked.
+function scheduleSleep(){
+  const e=E;if(!e||!ui.snd)return;
+  const g=e.sleep.gain,t=e.ctx.currentTime,s=e.s;
+  const cur=!s||t<=s[0]?(s?s[2]:1):s[2]*Math.max(0,(s[1]-t)/Math.max(1e-6,s[1]-s[0])); // where the timer fade is right now
+  g.cancelScheduledValues(t);g.setValueAtTime(cur,t);
+  if(!ui.stopAt){e.s=null;g.linearRampToValueAtTime(1,t+.4);return}
+  const left=Math.max(0,(ui.stopAt-Date.now())/1000);
+  if(left>SLEEP_FADE){
+    const a=t+left-SLEEP_FADE;
+    g.linearRampToValueAtTime(1,t+Math.min(.4,left-SLEEP_FADE));g.setValueAtTime(1,a);g.linearRampToValueAtTime(0,t+left);
+    e.s=[a,t+left,1];
+  }else{g.linearRampToValueAtTime(0,t+left);e.s=[t,t+left,cur]}
+  // soundCheck lets go of the speaker once the time is up
+}
+function stopSound(hard){       // tap to stop: fade out, then let go of the speaker
+  sndGen++;ui.snd=null;ui.stopAt=0;
+  try{if('mediaSession' in navigator)navigator.mediaSession.playbackState='none'}catch(x){}
+  const e=E;
+  if(!e){try{au.pause();au.removeAttribute('src');au.srcObject=null;au.load()}catch(x){}return}
+  clearTimeout(e.off);
+  if(hard||e.ctx.state!=='running'){closeEngine();return}
+  e.stopping=true;e.fade(0,FADE_OUT);
+  e.off=setTimeout(()=>{if(E===e&&!ui.snd)closeEngine()},FADE_OUT*1000+150);
+}
+function playClassic(kind,gen){ // no fades: only when Web Audio is missing, failed, or she chose it
+  const have=wavUrl[kind];
+  try{au.srcObject=null}catch(x){}
+  au.loop=true;au.src=have||SND[kind];au.volume=1;
+  const pl=au.play();
+  if(pl&&pl.catch)pl.catch(x=>{if(gen!==sndGen||(x&&x.name==='AbortError'))return;stopSound(true);render();toast(x&&x.name==='NotAllowedError'?'Tap the sound once more to start it.':'Could not play that sound. Check your internet.')});
+  if(!have)loopWav(kind).catch(()=>{}); // ready for next time; never swapped in while playing
+  setNowPlaying(kind);
 }
 function playSound(kind){
-  if(ui.snd===kind){stopSound();sndSwap=false;return render()}
-  stopSound();sndSwap=false;
-  const gen=sndGen,ready=wavCache[kind];
-  au.loop=true;au.src=ready?ready.url:SND[kind];au.volume=1;
+  if(ui.snd===kind){stopSound();return render()}
+  const gen=++sndGen,route=sndRoute();
   ui.snd=kind;ui.stopAt=ui.mins?Date.now()+ui.mins*60e3:0;
-  const first=au.play();
-  if(first&&first.catch)first.catch(e=>{if(gen!==sndGen||(e&&e.name==='AbortError'))return;if(ready){stopSound();render();toast('Could not play sound')}});
-  if(!ready)loopWav(kind).then(w=>swapToLoop(kind,gen,w),()=>{
-    if(gen!==sndGen||ui.snd!==kind)return;
-    // no loop could be made: keep the file playing if it is, otherwise say so
-    if(au.paused||au.error||au.readyState<3){stopSound();render();toast('Could not load that sound. Check your internet.')}
+  if(route==='classic'){closeEngine();playClassic(kind,gen);return render()}
+  if(E&&E.route!==route)closeEngine();
+  const e=E||openEngine(route);
+  if(!e){playClassic(kind,gen);return render()}
+  clearTimeout(e.off);
+  if(e.stopping){ // caught mid fade-out: the same sound comes back, a different one must not
+    e.stopping=false;const v=e.voice;
+    if(v&&v.kind!==kind){v.fade(0,.2);try{v.src.stop(e.ctx.currentTime+.25)}catch(x){}e.voice=null}
+  }
+  e.fade(1,.4);
+  if(e.ctx.state!=='running')e.ctx.resume().catch(()=>{});
+  if(route==='stream'&&au.paused){const pl=au.play();if(pl&&pl.catch)pl.catch(()=>{})}
+  scheduleSleep();setNowPlaying(kind);render();
+  loopPcm(kind).then(p=>{
+    if(E!==e||gen!==sndGen||ui.snd!==kind)return;   // she stopped it or picked another meanwhile
+    if(e.voice&&e.voice.kind===kind){scheduleSleep();return} // still running from before a stop she took back
+    const buf=e.ctx.createBuffer(p.ch.length,p.n,p.sr);
+    p.ch.forEach((y,c)=>buf.getChannelData(c).set(y));
+    const src=e.ctx.createBufferSource(),g=e.ctx.createGain(),old=e.voice;
+    src.buffer=buf;src.loop=true;src.connect(g);g.connect(e.master);
+    const fade=ramper(e.ctx,g);
+    src.start();fade(1,old?SWITCH:FADE_IN);
+    if(old){old.fade(0,SWITCH);try{old.src.stop(e.ctx.currentTime+SWITCH+.1)}catch(x){}}
+    e.voice={src,fade,kind};
+    scheduleSleep();
+  },()=>{
+    if(E!==e||gen!==sndGen||ui.snd!==kind)return;
+    stopSound(true);render();toast('Could not load that sound. Check your internet.');
   });
-  if('mediaSession' in navigator){navigator.mediaSession.metadata=new MediaMetadata({title:SOUNDS.find(s=>s[0]===kind)[1],artist:'Himbing'});
-    navigator.mediaSession.setActionHandler('pause',()=>{stopSound();render()})}
-  render();
 }
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&sndWait){const f=sndWait;sndWait=null;f()}});
-au.addEventListener('timeupdate',()=>{
-  if(!ui.stopAt)return;const left=ui.stopAt-Date.now();
-  if(left<=0){stopSound();if(ui.tab==='sounds')render()}else if(left<8000)au.volume=Math.max(0,left/8000);
+// The timer, a call, or the lock screen's pause button can end the sound while the app is not looking.
+function soundCheck(){
+  if(!ui.snd)return;
+  if(ui.stopAt&&Date.now()>=ui.stopAt){stopSound(true);if(ui.tab==='sounds')render();return}
+  if(document.visibilityState!=='visible')return;
+  const e=E;
+  if(e){
+    if(Date.now()-e.born<3000)return;                 // still starting: the start-up watchdog owns this
+    if(e.ctx.state==='interrupted'){e.ctx.resume().catch(()=>{});return} // a call or alarm: wait for it, do not give up
+    if(e.ctx.state!=='running'){e.ctx.resume().catch(()=>{});setTimeout(()=>{if(E===e&&ui.snd&&e.ctx.state!=='running'&&e.ctx.state!=='interrupted'){stopSound(true);if(ui.tab==='sounds')render()}},1500)}
+    else if(e.route==='stream'&&au.paused){const pl=au.play();if(pl&&pl.catch)pl.catch(()=>{stopSound(true);if(ui.tab==='sounds')render()})}
+  }else if(au.paused){stopSound(true);if(ui.tab==='sounds')render()}
+}
+setInterval(soundCheck,5000);
+document.addEventListener('visibilitychange',soundCheck);
+au.addEventListener('pause',()=>{ // classic route: the phone paused it (a call, another app)
+  if(!E&&ui.snd&&!au.ended&&document.visibilityState==='visible'&&au.paused){stopSound(true);if(ui.tab==='sounds')render()}
 });
-au.addEventListener('pause',()=>{if(sndSwap)return;if(ui.snd&&!au.ended&&document.visibilityState==='visible'&&au.paused){ui.snd=null;ui.stopAt=0;if(ui.tab==='sounds')render()}});
-
 document.addEventListener('visibilitychange',()=>{
-  if(document.visibilityState==='visible'){sync();if(S.past)pastCheck();if(ui.wiz&&WIZ[S.wiz].rx){ui.rx=null;render();setTimeout(rxCheck,1500)}}else flushBackup();
-  if(document.visibilityState==='visible'&&ui.snd&&au.paused){ui.snd=null;ui.stopAt=0}
+  if(document.visibilityState==='visible'){sync();if(S.past)pastCheck();if(ui.wiz&&WIZ[S.wiz].rx){ui.rx=null;render();setTimeout(rxCheck,1500)}}else{ui.scrub=null;flushBackup()}
   if(document.visibilityState==='visible'&&!ui.sheet&&!ui.guide&&!ui.wiz&&!document.activeElement.matches('input'))render()}); // the guide keeps its open steps while she switches apps
 setInterval(()=>{if(S.onboarded&&!ui.sheet&&!ui.guide&&!ui.wiz&&(ui.tab==='tonight'||ui.tab==='energy')&&!ui.drag&&!document.activeElement.matches('input'))render()},60e3);
 if('serviceWorker' in navigator&&location.protocol==='https:'){
