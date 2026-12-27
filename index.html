@@ -154,7 +154,7 @@ details p{font-size:14px}
 <input id="file" type="file" accept="application/json,.json" hidden>
 <script>
 'use strict';
-const H=3600e3, KEY='himbing.v1', VERSION=14;
+const H=3600e3, KEY='himbing.v1', VERSION=15;
 const app=document.getElementById('app'), au=document.getElementById('au');
 const def=()=>({v:1,onboarded:false,name:'',need:8,wake:'07:00',sleeps:[],current:null,sync:{url:'',last:0},hidden:[],energy:{},wiz:0});
 // The shared Himbing mailbox. Not a secret: nothing is stored or returned without a person's private code.
@@ -407,7 +407,7 @@ function pastCard(){
     ?`<p style="margin-bottom:12px">Waiting for your phone to send your past nights. This can take a minute or two. You can keep using Himbing meanwhile.</p><div class="row"><button class="btn small ghost" data-act="past">Try again</button><button class="btn small ghost" data-act="past-stop">Stop waiting</button></div>`
     :S.oldSc
     ?`<p style="margin-bottom:12px">Your Himbing shortcut is an older one that cannot do this yet. Tap <b>Get the new shortcut</b>. When it asks for your code, press and hold the box and tap Paste, then choose <b>Replace</b>. Come back and tap Try again.</p><div class="row">${get.replace(' ghost','')}<button class="btn small ghost" data-act="past">Try again</button></div>`
-    :`<p style="margin-bottom:12px">One tap brings in up to 3 months of sleep from Health, so your sleep need and wake-up time are learned from your real nights right away.</p><button class="btn small" data-act="past">Bring in 3 months</button><p style="margin:12px 0 0">Added the Himbing shortcut before Dec 27? Get the new one first, and choose Replace.</p>${get.replace('class="btn small ghost"','class="link" style="padding-bottom:0"')}`;
+    :`<p style="margin-bottom:12px">One tap brings in up to 3 months of sleep from Health, so your sleep need and wake-up time are learned from your real nights right away.</p><button class="btn small" data-act="past">Bring in 3 months</button><p style="margin:12px 0 0">Get the newest Himbing shortcut first, and choose Replace. The one from before today is too slow for this.</p>${get.replace('class="btn small ghost"','class="link" style="padding-bottom:0"')}`;
   return `<div class="card"><div class="tag">Bring in your past nights</div>${body}</div>`;
 }
 function meLearn(){
@@ -722,7 +722,8 @@ async function pastCheck(tries=0){
   ui.pastBusy=false;let msg='Nothing arrived. Try again with your phone unlocked.';
   try{
     const b=await fetch(api('log=1'),{cache:'no-store'}).then(r=>r.json()),rows=(b.log||[]).filter(r=>Date.parse(r[0])>=S.past-2*60e3);
-    if(rows.some(r=>/himbing catchup/.test(r[5])))msg='Health had no past sleep to give.';
+    if(rows.some(r=>/columns differ/.test(r[5])))msg='Health sent something Himbing could not read. Tell Lorei.';
+    else if(rows.some(r=>/himbing catchup/.test(r[5])))msg='Health had no past sleep to give.';
     else if(rows.length){S.oldSc=true;msg='Your Himbing shortcut is an older one. Get the new one below.'}
   }catch(e){}
   save();render2();toast(msg);
