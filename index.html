@@ -173,7 +173,7 @@ details p{font-size:14px}
 <input id="file" type="file" accept="application/json,.json" hidden>
 <script>
 'use strict';
-const H=3600e3, KEY='himbing.v1', VERSION=28;
+const H=3600e3, KEY='himbing.v1', VERSION=29;
 const app=document.getElementById('app'), au=document.getElementById('au');
 const def=()=>({v:1,onboarded:false,name:'',need:8,wake:'07:00',sleeps:[],current:null,sync:{url:'',last:0},hidden:[],energy:{},wiz:0,home:'',skip:'',trip:null});
 // The shared Himbing mailbox. Not a secret: nothing is stored or returned without a person's private code.
@@ -758,7 +758,9 @@ const WIZ=[
    help:['It shows an error, or nothing arrives','Run it again and keep your phone unlocked: Health is closed while the phone is locked. If it says it cannot share that much, open <b>Settings → Apps → Shortcuts → Advanced</b> and turn on <b>Allow Sharing Large Amounts of Data</b>. If you tapped Don\'t Allow: <b>Health → profile picture → Apps → Shortcuts → Turn On All</b>.']},
   {t:'Make it run by itself',p:'The last one, and the only one Apple will not let an app do for you. First, which watch do you wear?',pick:true,
    btn:['Open Shortcuts','wiz-shortcuts'],
-   todos:{apple:['At the very bottom of Shortcuts there are tabs. Tap the one called <b>Automation</b> first. (If you see "What do you want your shortcut to do?", tap the back arrow: that is the wrong +.)','Now tap <b>+</b> at the top (or <b>New Automation</b>).','Scroll the list and tap <b>App</b>.','Choose an app you open every morning, like <b>Messenger</b> or <b>Instagram</b>, and tap Done.','Tick <b>Is Opened</b> only (untick Is Closed).','Choose <b>Run Immediately</b>, then tap <b>Next</b>.','Tap <b>Himbing</b>. Come back here.'],
+   todos:{apple:['At the top left of Shortcuts, tap the back arrow until you see <b>Library</b>.','Tap <b>Automation</b>, then the <b>+</b> at the bottom.','It asks "What do you want your shortcut to do?" Tap the <b>✕</b> beside the typing box to skip that.','In the panel at the bottom, tap <b>Automation</b>. Scroll to <b>Apps</b> and tap <b>App</b>.','Tap the blue word <b>App</b> and choose an app you open every morning, like <b>Messenger</b> or <b>Instagram</b>. You can choose more than one. Close the list with <b>✕</b>.','Leave it on <b>is Opened</b>.','Tap <b>Search</b> at the bottom, type <b>Run Shortcut</b> and tap it.','Tap the blue word <b>Shortcut</b> and choose <b>Himbing</b>.','If it asks how to run, choose <b>Run Immediately</b>.','Tap the back arrow at the top left. It saves by itself. Come back here.'],
+     other:['At the top left of Shortcuts, tap the back arrow until you see <b>Library</b>.','Tap <b>Automation</b>, then the <b>+</b> at the bottom.','It asks "What do you want your shortcut to do?" Tap the <b>✕</b> beside the typing box to skip that.','In the panel at the bottom, tap <b>Automation</b>. Scroll to <b>Apps</b> and tap <b>App</b>.','Tap the blue word <b>App</b> and choose the app your watch syncs with (for example <b>Huawei Health</b>). Close the list with <b>✕</b>.','Tap the blue word <b>Opened</b> and change it to <b>Closed</b>.','Tap <b>Search</b> at the bottom, type <b>Run Shortcut</b> and tap it.','Tap the blue word <b>Shortcut</b> and choose <b>Himbing</b>.','If it asks how to run, choose <b>Run Immediately</b>.','Tap the back arrow at the top left. It saves by itself. Come back here.']},
+   olds:{apple:['At the very bottom of Shortcuts there are tabs. Tap the one called <b>Automation</b> first. (If you see "What do you want your shortcut to do?", tap the back arrow: that is the wrong +.)','Now tap <b>+</b> at the top (or <b>New Automation</b>).','Scroll the list and tap <b>App</b>.','Choose an app you open every morning, like <b>Messenger</b> or <b>Instagram</b>, and tap Done.','Tick <b>Is Opened</b> only (untick Is Closed).','Choose <b>Run Immediately</b>, then tap <b>Next</b>.','Tap <b>Himbing</b>. Come back here.'],
      other:['At the very bottom of Shortcuts there are tabs. Tap the one called <b>Automation</b> first. (If you see "What do you want your shortcut to do?", tap the back arrow: that is the wrong +.)','Now tap <b>+</b> at the top (or <b>New Automation</b>).','Scroll the list and tap <b>App</b>.','Choose the app your watch syncs with (for example <b>Huawei Health</b>) and tap Done.','Tick <b>Is Closed</b> only (untick Is Opened).','Choose <b>Run Immediately</b>, then tap <b>Next</b>.','Tap <b>Himbing</b>. Come back here.']},
    helps:{apple:['Why an app I open every morning?','Your Apple Watch puts your sleep into Health by itself, so nothing needs syncing. The helper only has to run once your phone is unlocked in the morning, and opening an app you use daily is the surest sign of that. It takes a second and you will not see it.'],
      other:['Why when the watch app closes?','Your night reaches Health when you open the watch app and it syncs. The helper runs right after, when you leave that app, while your phone is still unlocked.']}},
@@ -792,13 +794,14 @@ async function rxCheck(){
   if(ui.wiz&&WIZ[S.wiz].rx)render();
 }
 function vWiz(){
-  const i=S.wiz,w0=WIZ[i],k=w0.pick?S.watch:'',w=w0.pick?{...w0,btn:k?w0.btn:null,todo:k?w0.todos[k]:null,help:k?w0.helps[k]:null}:w0;
+  const i=S.wiz,w0=WIZ[i],k=w0.pick?S.watch:'',w=w0.pick?{...w0,btn:k?w0.btn:null,todo:k?w0.todos[k]:null,old:k?w0.olds[k]:null,help:k?w0.helps[k]:null}:w0;
   return `<button class="back" data-act="wiz-close">‹ Close</button><div class="tag" style="margin:0">Step ${i+1} of ${WIZ.length}</div>
   <div class="steps">${WIZ.map((_,k)=>`<i class="${k<=i?'on':''}"></i>`).join('')}</div>
   <h1>${w.t}</h1><div class="sub">${w.done&&noSleep()?'Your calories now arrive by themselves. Health has no sleep for you, so add each night yourself in Nights. It takes a few seconds.':w.p}</div>
   ${w.pick?`<div class="row" style="margin-bottom:18px"><button class="btn small ${k==='apple'?'':'ghost'}" data-act="watch" data-v="apple" aria-pressed="${k==='apple'}">Apple Watch or none</button><button class="btn small ${k==='other'?'':'ghost'}" data-act="watch" data-v="other" aria-pressed="${k==='other'}">Another watch</button></div>`:''}
   ${w.btn?`<button class="btn" data-act="${w.btn[1]}" style="margin-bottom:18px">${w.btn[0]}</button>`:''}
   ${w.todo?`<div class="card"><div class="tag">Then do this</div><ol class="todo">${w.todo.map(x=>`<li>${x}</li>`).join('')}</ol></div>`:''}
+  ${w.old?`<div class="card fold guide"><details><summary>My Shortcuts app looks different</summary><div class="in"><p style="margin-bottom:10px">On an iPhone that has not been updated in a while, the steps are these.</p><ol class="todo">${w.old.map(x=>`<li>${x}</li>`).join('')}</ol></div></details></div>`:''}
   ${w.code&&S.code?`<div class="card"><div class="tag">Your code</div><p style="word-break:break-all;color:#fff;font-weight:700;margin-bottom:12px">${S.code}</p><button class="btn small ghost" data-act="code-copy">Copy my code</button></div>`:''}
   ${w.rx?rxCard():''}
   ${w.help?`<div class="card fold guide"><details><summary>${w.help[0]}</summary><div class="in"><p>${w.help[1]}</p></div></details></div>`:''}
