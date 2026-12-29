@@ -135,12 +135,31 @@ details p{font-size:14px}
 .veil{position:fixed;inset:0;z-index:5;background:rgba(10,7,40,.6);display:flex;align-items:flex-end}
 .sheet{width:100%;background:linear-gradient(180deg,#2a2590,#1a1458);border-radius:28px 28px 0 0;padding:22px 24px calc(var(--sb) + 20px);border-top:1.5px solid var(--line);max-height:92%;overflow:auto}
 .sheet input{font-size:22px}
-.toast{pointer-events:none;position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--sb) + 96px);z-index:9;background:#fff;color:#2a2590;font-weight:800;font-size:14px;padding:12px 18px;border-radius:999px;box-shadow:0 10px 30px rgba(0,0,0,.35);white-space:nowrap;max-width:90%;overflow:hidden;text-overflow:ellipsis}
+.toast{pointer-events:none;position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--sb) + 144px);z-index:30;background:#fff;color:#2a2590;font-weight:800;font-size:14px;padding:12px 18px;border-radius:999px;box-shadow:0 10px 30px rgba(0,0,0,.35);white-space:nowrap;max-width:90%;overflow:hidden;text-overflow:ellipsis}
 .guide ol,.guide ul{margin:0;padding:0 18px 18px 38px;color:var(--soft);font-size:14px;line-height:1.5}
 .guide li{margin-bottom:8px}.guide li b,.guide p b{color:#fff}.guide code{background:rgba(255,255,255,.14);padding:1px 6px;border-radius:6px;font-size:13px;color:#fff;-webkit-user-select:text;user-select:text}
 .guide .in{padding:0 18px 18px}
 .steps{display:flex;gap:6px;margin:6px 0 18px}.steps i{flex:1;height:5px;border-radius:3px;background:rgba(255,255,255,.18)}.steps i.on{background:var(--lav)}
 .todo{margin:0;padding:0 0 0 22px;color:var(--soft);font-size:15px;line-height:1.5}.todo li{margin-bottom:10px}.todo b{color:#fff}
+.here{position:absolute;left:0;right:0;top:0;z-index:3;padding:calc(var(--st) + 10px) 24px 10px;background:rgba(23,18,77,.82);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border:0;border-bottom:1px solid rgba(255,255,255,.1);color:#fff;font:inherit;font-weight:800;font-size:16px;text-align:left;width:100%;min-height:calc(var(--st) + 44px);visibility:hidden;opacity:0;pointer-events:none;transform:translateY(-6px);transition:opacity .18s ease,transform .18s ease,visibility .18s;cursor:pointer}
+.here.on{visibility:visible;opacity:1;pointer-events:auto;transform:none}
+.page[data-tab]{padding-bottom:84px}
+.totop{position:absolute;right:16px;bottom:calc(var(--sb) + 86px);z-index:3;width:48px;height:48px;border-radius:50%;border:1.5px solid var(--line);background:rgba(40,30,120,.9);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);color:#fff;display:flex;align-items:center;justify-content:center;visibility:hidden;opacity:0;pointer-events:none;transform:translateY(8px);transition:opacity .18s ease,transform .18s ease,visibility .18s;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+.totop.on{visibility:visible;opacity:1;pointer-events:auto;transform:none}
+.totop svg{width:22px;height:22px}
+#tour .tb{position:fixed;z-index:20;background:rgba(8,5,34,.74)}
+#tour .th{position:fixed;z-index:21;border:2.5px solid var(--lav);border-radius:18px;box-shadow:0 0 0 4px rgba(215,168,255,.25)}
+#tour .tc{position:fixed;z-index:22;background:#2a2590;border:1.5px solid var(--line);border-radius:22px;padding:16px 16px 14px;box-shadow:0 18px 50px rgba(0,0,0,.5);outline:none;max-width:460px;margin:0 auto;max-height:70%;overflow:auto}
+#tour .btn.small{min-height:44px}
+#tour .tc p{color:var(--soft)}
+@media (prefers-reduced-motion:reduce){.here,.totop{transition:none}}
+.inst{display:flex;flex-direction:column;align-items:center;text-align:center;padding:10px 0 4px}
+.inst .pic{width:96px;height:96px;border-radius:26px;background:var(--glass);border:1.5px solid var(--line);display:flex;align-items:center;justify-content:center;margin-bottom:18px}
+.inst .pic svg{width:52px;height:52px}
+.inst .arrow svg{width:36px;height:36px;display:block}
+.inst .arrow{margin-top:18px;animation:bob 1.2s ease-in-out infinite}
+@keyframes bob{50%{transform:translateY(8px)}}
+@media (prefers-reduced-motion:reduce){.inst .arrow{animation:none}}
 .back{background:none;border:0;color:#fff;font:inherit;font-weight:700;font-size:15px;padding:10px 0;min-height:44px;cursor:pointer}
 .center{text-align:center}
 .mt{margin-top:14px}
@@ -154,7 +173,7 @@ details p{font-size:14px}
 <input id="file" type="file" accept="application/json,.json" hidden>
 <script>
 'use strict';
-const H=3600e3, KEY='himbing.v1', VERSION=27;
+const H=3600e3, KEY='himbing.v1', VERSION=28;
 const app=document.getElementById('app'), au=document.getElementById('au');
 const def=()=>({v:1,onboarded:false,name:'',need:8,wake:'07:00',sleeps:[],current:null,sync:{url:'',last:0},hidden:[],energy:{},wiz:0,home:'',skip:'',trip:null});
 // The shared Himbing mailbox. Not a secret: nothing is stored or returned without a person's private code.
@@ -196,6 +215,7 @@ function clean(d){
   o.hidden=Array.isArray(d.hidden)?d.hidden.filter(x=>typeof x==='string').slice(-80):[];
   o.current=d.current&&isFinite(d.current.start)?{start:+d.current.start}:null;
   const okDate=x=>typeof x==='string'&&/^\d{4}-\d\d-\d\d$/.test(x)&&isFinite(Date.parse(x));
+  if(d.tour>0&&d.tour<1000)o.tour=Math.floor(d.tour);
   if(okZone(d.home))o.home=d.home;
   if(okZone(d.skip))o.skip=d.skip;
   const t=d.trip;
@@ -441,7 +461,7 @@ function setHome(z){ // old nights keep the clock they were slept on
   S.home=z;S.trip=null;S.skip='';save();render();
 }
 function travelCard(){
-  return `<div class="card"><div class="tag">Travel</div><label class="f" for="hz" style="margin-top:0">Home time zone</label><select id="hz" style="width:100%;margin-bottom:12px">${(CITIES.some(c=>c[1]===home())?CITIES:[[cityName(home()),home()],...CITIES]).map(c=>`<option value="${c[1]}" ${c[1]===home()?'selected':''}>${esc(c[0])}</option>`).join('')}</select><p style="margin-bottom:12px">When you fly somewhere, Himbing plans your sleep and light day by day so jet lag passes sooner. It also notices by itself when your phone changes time zone.</p>
+  return `<div class="card" data-tour="travel"><div class="tag">Travel</div><label class="f" for="hz" style="margin-top:0">Home time zone</label><select id="hz" style="width:100%;margin-bottom:12px">${(CITIES.some(c=>c[1]===home())?CITIES:[[cityName(home()),home()],...CITIES]).map(c=>`<option value="${c[1]}" ${c[1]===home()?'selected':''}>${esc(c[0])}</option>`).join('')}</select><p style="margin-bottom:12px">When you fly somewhere, Himbing plans your sleep and light day by day so jet lag passes sooner. It also notices by itself when your phone changes time zone.</p>
     <div class="row" style="flex-wrap:wrap;gap:10px"><button class="btn small" data-act="${S.trip?'trip-edit':'trip-add'}">${S.trip?'Edit my trip':'Add a trip'}</button>${near(offMin(devZone(),Date.now()),offMin(home(),Date.now()))?'':'<button class="btn small ghost" data-act="set-home">Use the zone I\'m in now</button>'}</div></div>
   <div class="card fold"><details><summary>How the trip plan works</summary><p>Light at the right time moves your body clock. Himbing estimates when to get it and when to avoid it from your usual wake-up time. It is a general guide, not a measurement of you.</p><p style="margin-top:8px">Thinking about melatonin or any sleep medicine? Ask a doctor or pharmacist first.</p><p style="margin-top:8px">General sleep tips, not medical advice. Check with a doctor if you have a health condition or take medicines.</p></details></div>`;
 }
@@ -533,13 +553,22 @@ const I={
 /* ---- onboarding ---- */
 const NEEDS=[[7,'7 hours','I do fine on a bit less'],[7.5,'7½ hours',''],[8,'8 hours','Most adults land here'],[8.5,'8½ hours',''],[9,'9 hours','I need a long night']];
 const IOS=/iPhone|iPad|iPod/.test(navigator.userAgent),STANDALONE=navigator.standalone===true||matchMedia('(display-mode: standalone)').matches;
+const UA=navigator.userAgent,ALT=/CriOS|FxiOS|EdgiOS/.test(UA); // Chrome, Firefox and Edge can add to the Home Screen too
+const INAPP=/FBAN|FBAV|FB_IAB|Instagram|Messenger|Line\/|MicroMessenger|TikTok|musical_ly|trill_|BytedanceWebview|LinkedInApp|Snapchat|GSA\//.test(UA)||(IOS&&!/Safari\//.test(UA));
+if(!STANDALONE)app.style.height='100dvh'; // in a browser the toolbar takes room: keep the bottom buttons in view
 function vInstall(){
-  return `<div class="page"><h1>First, put Himbing on your Home Screen</h1><div class="sub">It then opens like a normal app and keeps your sleep log safe.</div>
-  <div class="card"><div class="row"><span class="dot"><b>1</b></span><p>Open this page in <b style="color:#fff">Safari</b>.</p></div></div>
-  <div class="card"><div class="row"><span class="dot"><b>2</b></span><p>Tap the <b style="color:#fff">Share</b> button (the square with an arrow).</p></div></div>
-  <div class="card"><div class="row"><span class="dot"><b>3</b></span><p>Scroll down and tap <b style="color:#fff">Add to Home Screen</b>, then <b style="color:#fff">Add</b>.</p></div></div>
-  <div class="card"><div class="row"><span class="dot"><b>4</b></span><p>Close Safari and open <b style="color:#fff">Himbing</b> from your Home Screen.</p></div></div></div>
-  <div class="foot"><button class="link" data-act="skip-install">Use it here in the browser instead</button></div>`;
+  const i=ui.inst||0,ic=p=>`<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
+  const down=`<div class="arrow">${ic('<path d="M12 4v15M5 13l7 7 7-7"/>')}</div>`;
+  const ST=[
+    INAPP?['Open this page in Safari',ic('<circle cx="12" cy="12" r="9"/><path d="M15.500 8.500l-2 5-5 2 2-5z"/>'),'You are inside another app\'s browser, which cannot add Himbing to your phone. Tap the <b>•••</b> or the compass and choose <b>Open in Safari</b>. Or copy the link and paste it in Safari.','<button class="btn small ghost" data-act="inst-copy" style="margin-top:14px">Copy the link</button>']
+         :['You are in the right place',ic('<circle cx="12" cy="12" r="9"/><path d="M15.500 8.500l-2 5-5 2 2-5z"/>'),'Himbing lives on your Home Screen like any other app. It is free, and there is nothing to download from the App Store. Three taps and you are done.',''],
+    ['Tap the Share button',ic('<path d="M12 15V3M8 7l4-4 4 4"/><path d="M7 11H5.500v9.500h13V11H17"/>'),ALT?'It is the square with an arrow pointing up, by the address bar or inside your browser\'s menu.':'It is the square with an arrow pointing up, in the bar at the bottom of Safari. On newer iPhones it can sit behind the <b>•••</b> button there.',down],
+    ['Tap "Add to Home Screen"',ic('<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8.500v7M8.500 12h7"/>'),'Scroll down the list that opens until you see <b>Add to Home Screen</b>, a square with a plus. If it is missing, tap <b>Edit Actions</b> at the very bottom and add it.',''],
+    ['Tap Add, then open Himbing',ic('<path d="M5 12.500l4.500 4.500L19 7.500"/>'),'Tap <b>Add</b> at the top right. Then close '+(ALT?'your browser':'Safari')+' and tap the purple <b>Himbing</b> icon on your Home Screen. The app takes it from there.','']
+  ],s=ST[i];
+  return `<div class="page"><div class="tag" style="margin:0">Getting Himbing · step ${i+1} of ${ST.length}</div><div class="steps">${ST.map((_,k)=>`<i class="${k<=i?'on':''}"></i>`).join('')}</div>
+    <div class="inst"><div class="pic">${s[1]}</div><h1>${s[0]}</h1><p>${s[2]}</p>${s[3]}</div></div>
+  <div class="foot">${i<ST.length-1?`<button class="btn" data-act="inst-next">${i===0?(INAPP?'I am in Safari now':'Show me how'):'Done, next'}</button>`:''}${i>0?'<button class="link" data-act="inst-back">Back</button>':''}<button class="link" data-act="skip-install">Use it here in the browser instead</button></div>`;
 }
 function onboard(){
   if(ui.ob===0&&IOS&&!STANDALONE&&!ui.skipInstall)return vInstall();
@@ -572,9 +601,9 @@ function vTonight(){
     <div class="in"><div class="tag" style="margin:0 0 4px">Sleep debt</div><div class="n">${d.nights?d.hours.toFixed(1):'–'}<small>${d.nights?'h':''}</small></div><span class="pill" style="color:${b[2]}">${b[0]}</span></div></div>
   <p class="center" style="margin:0 10px 18px">${b[1]}</p>
   ${tripCard()}
-  ${S.current?`<div class="card center"><div class="tag">Asleep since</div><div class="big">${fmtT(S.current.start)}</div></div>
+  ${S.current?`<div class="card center" data-tour="bed"><div class="tag">Asleep since</div><div class="big">${fmtT(S.current.start)}</div></div>
     <button class="btn" data-act="wake">I'm awake</button><button class="link" data-act="cancel-sleep">I didn't sleep, cancel</button>`
-  :`<div class="card"><div class="row"><span class="dot">${I.moon}</span><div class="grow"><div class="tag">Tonight</div>
+  :`<div class="card" data-tour="bed"><div class="row"><span class="dot">${I.moon}</span><div class="grow"><div class="tag">Tonight</div>
       <div class="big">${late?'Bed as soon as you can':'In bed by '+tf(t.bed)}</div>
       <p style="margin-top:4px">To wake at ${tf(t.wake)}${t.zone?' '+esc(cityName(t.zone))+' time, following your trip plan':''}${t.extra?', with '+Math.round(t.extra*60)+' min extra to pay back debt':''}. ${late?'':'Wind down from '+tf(t.wind)+'.'}</p></div></div></div>
     <div class="card"><div class="row"><span class="dot">${I.bolt}</span><div class="grow"><div class="tag">Right now</div>
@@ -700,14 +729,15 @@ function meLearn(){
 }
 function vMe(){
   return `<h1>${esc(S.name||'You')}</h1><div class="sub">Your settings</div>
-  ${meLearn()}
+  <div data-tour="learn">${meLearn()}</div>
   ${travelCard()}
+  <div class="card"><div class="tag">New here, or want a refresher?</div><p style="margin-bottom:12px">A one-minute tour that points at each part of the app.</p><button class="btn small" data-act="tour">Take the tour</button></div>
   <div class="card"><div class="tag">Name</div><input id="setname" aria-label="Name" type="text" maxlength="30" value="${esc(S.name)}" data-chg="name" style="font-size:22px"></div>
-  <div class="card"><div class="tag">Apple Health</div>${S.sync.url?`<p style="margin-bottom:12px">Connected. Nights from your watch arrive by themselves. ${S.sync.last?'Last checked '+new Date(S.sync.last).toLocaleDateString(undefined,{month:'short',day:'numeric'})+', '+fmtT(S.sync.last)+'.':'Not checked yet.'}</p>
+  <div class="card" data-tour="health"><div class="tag">Apple Health</div>${S.sync.url?`<p style="margin-bottom:12px">Connected. Nights from your watch arrive by themselves. ${S.sync.last?'Last checked '+new Date(S.sync.last).toLocaleDateString(undefined,{month:'short',day:'numeric'})+', '+fmtT(S.sync.last)+'.':'Not checked yet.'}</p>
     <div class="row"><button class="btn small" data-act="sync-now">Check now</button><button class="btn small ghost" data-act="wiz-open">Setup steps</button></div><button class="link" data-act="sync-off" style="padding-bottom:0">Disconnect</button>`
     :`<p style="margin-bottom:12px">${S.moved?'Setup got simpler, so this needs doing one more time. It takes about 3 minutes.':'Let your nights and calories arrive by themselves from the Health app. About 3 minutes, one time, and the app walks you through it.'}</p>
     <button class="btn small" data-act="wiz-open">Set it up</button>`}</div>
-  <div class="card"><div class="tag">Keep your log safe</div><p style="margin-bottom:12px">${S.sync.url?'Backed up by itself'+(S.bk?', last on '+new Date(S.bk).toLocaleDateString(undefined,{month:'short',day:'numeric'})+' at '+fmtT(S.bk):'')+'. For a new phone, copy your code first and keep it somewhere safe.':'Connect Apple Health above and your log backs itself up. Until then, save a backup file now and then.'}</p>
+  <div class="card" data-tour="safe"><div class="tag">Keep your log safe</div><p style="margin-bottom:12px">${S.sync.url?'Backed up by itself'+(S.bk?', last on '+new Date(S.bk).toLocaleDateString(undefined,{month:'short',day:'numeric'})+' at '+fmtT(S.bk):'')+'. For a new phone, copy your code first and keep it somewhere safe.':'Connect Apple Health above and your log backs itself up. Until then, save a backup file now and then.'}</p>
     <div class="row"><button class="btn small" data-act="backup">Save backup</button><button class="btn small ghost" data-act="restore">Restore</button></div>
     ${S.sync.url?'<button class="link" data-act="code-copy" style="padding-bottom:0">Copy my code</button>':'<button class="link" data-act="code-have" style="padding-bottom:0">I have a code from my old phone</button>'}</div>
   <div class="card fold"><details><summary>How sleep debt is worked out</summary><p>For each of the last 14 nights you logged, we take the sleep you need minus the sleep you got, then add them up. Extra sleep pays it back. Nights you did not log are left out. Under 5 hours is a good place to be.</p></details></div>
@@ -790,11 +820,13 @@ function sheet(){
     ${s.id?'<button class="link" data-act="del-night" style="color:var(--pink)">Delete this night</button>':''}<button class="link" data-act="close">Cancel</button></div></div></div>`;
 }
 function render(){
+  const shown=[...app.querySelectorAll('.here.on,.totop.on')].map(n=>n.id);
   const keep=app.querySelector('.page'),y=keep?keep.scrollTop:0,open=keep?[...keep.querySelectorAll('details')].map(d=>d.open):[];
   if(!S.onboarded)app.innerHTML=onboard();
   else{const t=TABS.find(t=>t[0]===ui.tab);
-    app.innerHTML=`<div class="page" data-tab="${ui.wiz?'wiz'+S.wiz:ui.guide?'guide':t[0]}">${ui.wiz?vWiz():t[3]()}</div><nav class="tabs">${TABS.map(x=>`<button ${x[0]===ui.tab?'aria-current="page"':''} class="tab ${x[0]===ui.tab?'on':''}" data-act="tab" data-v="${x[0]}">${x[2]}${x[1]}</button>`).join('')}</nav>${sheet()}`;
-    const pg=app.querySelector('.page');if(keep&&keep.dataset.tab===pg.dataset.tab){pg.querySelectorAll('details').forEach((d,i)=>{if(open[i])d.open=true});pg.scrollTop=y}}
+    app.innerHTML=`<div class="page" data-tab="${ui.wiz?'wiz'+S.wiz:ui.guide?'guide':t[0]}">${ui.wiz?vWiz():t[3]()}</div><nav class="tabs">${TABS.map(x=>`<button ${x[0]===ui.tab?'aria-current="page"':''} class="tab ${x[0]===ui.tab?'on':''}" data-act="tab" data-v="${x[0]}">${x[2]}${x[1]}</button>`).join('')}</nav><button class="here" id="here" data-act="top" aria-label="${ui.wiz?'Health setup':HERE[ui.tab]}, back to top">${ui.wiz?'Health setup · step '+(S.wiz+1)+' of '+WIZ.length:HERE[ui.tab]}</button><button class="totop" id="totop" data-act="top" aria-label="Back to top"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.500" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>${sheet()}`;
+    const pg=app.querySelector('.page');if(keep&&keep.dataset.tab===pg.dataset.tab){shown.forEach(id=>{const n=document.getElementById(id);if(n)n.classList.add('on')});pg.querySelectorAll('details').forEach((d,i)=>{if(open[i])d.open=true});pg.scrollTop=y}}
+  scrolled();if(ui.tour)tourDraw();
 }
 let tt,tel;function toast(m){if(!tel){tel=document.createElement('div');tel.className='toast';tel.setAttribute('role','status');document.body.appendChild(tel)}tel.textContent=m;clearTimeout(tt);tt=setTimeout(()=>{tel.remove();tel=null},2600)}
 
@@ -814,7 +846,7 @@ function copyText(t){
 const A={
   'ob-next'(){
     if(ui.ob===1){const v=document.getElementById('obname').value.trim();if(!v)return document.getElementById('obname').focus();S.name=v}
-    if(ui.ob===3){const v=document.getElementById('obwake').value;if(v)S.wake=v;S.onboarded=true;if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{})}
+    if(ui.ob===3){const v=document.getElementById('obwake').value;if(v)S.wake=v;S.onboarded=true;if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});save();return tourStart()}
     else ui.ob++;
     save();render();
   },
@@ -851,6 +883,11 @@ const A={
   'learn-need'(){S.own.need=false;save();render()},'learn-wake'(){S.own.wake=false;save();render()},
   'nights-all'(){ui.allNights=true;render()},
   'scrub-off'(){ui.scrub=null;render()},
+  top(){const pg=app.querySelector('.page');if(!pg)return;try{pg.scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})}catch(e){pg.scrollTop=0}},
+  tour(){tourStart()},
+  'inst-next'(){ui.inst=Math.min(3,(ui.inst||0)+1);render()},
+  'inst-back'(){ui.inst=Math.max(0,(ui.inst||0)-1);render()},
+  'inst-copy'(){copyText(location.href.split('?')[0]);toast('Link copied. Paste it in Safari.')},
   'trip-add'(){const d=dkey(new Date());ui.sheet={kind:'trip',to:'',leave:d,arrive:d,back:'',pre:0,owl:false};render()},
   'trip-edit'(){const t=S.trip;if(!t)return A['trip-add']();ui.sheet={kind:'trip',edit:true,arrSet:true,to:t.to,leave:t.leave,arrive:t.arrive,back:t.back,pre:t.pre,owl:t.owl};render()},
   'trip-pre'(el){if(ui.sheet&&ui.sheet.kind==='trip'){ui.sheet.pre=+el.dataset.v;render()}},
@@ -940,7 +977,7 @@ document.getElementById('file').addEventListener('change',ev=>{
   const el=ev.target;if(!el.files[0])return;
   el.files[0].text().then(t=>{const d=JSON.parse(t);if(!d||!Array.isArray(d.sleeps))throw 0;
     if(!confirm('Replace everything on this phone with the backup ('+d.sleeps.length+' nights)?'))return;
-    const keep=S.sync,code=S.code,was=S.home;S=Object.assign(def(),clean(d));if(!S.home)S.home=was;delete S.moved;S.code=code;S.sync=keep;S.onboarded=true;const ok=save();checkZone();render();if(ok)toast('Backup restored')}).catch(()=>toast('That file is not a Himbing backup'));
+    const keep=S.sync,code=S.code,was=S.home,seen=S.tour;S=Object.assign(def(),clean(d));if(!S.home)S.home=was;if(seen)S.tour=Math.max(seen,S.tour||0);delete S.moved;S.code=code;S.sync=keep;S.onboarded=true;const ok=save();checkZone();render();if(ok)toast('Backup restored')}).catch(()=>toast('That file is not a Himbing backup'));
   el.value='';
 });
 
@@ -1073,7 +1110,7 @@ async function offerRestore(){
     if(!j||!j.ok||S.sync.url!==u)return;
     const d=j.backup?JSON.parse(j.backup):null;
     if(d&&Array.isArray(d.sleeps)&&d.sleeps.length&&confirm('Found your backup with '+d.sleeps.length+' nights. '+(S.sleeps.length?'Replace what is on this phone with it?':'Bring it back?'))){
-      const keep=S.sync,wiz=S.wiz,code=S.code,was=S.home;S=Object.assign(def(),clean(d));if(!S.home)S.home=was;delete S.moved;S.code=code;S.sync=keep;S.wiz=wiz;S.onboarded=true;
+      const keep=S.sync,wiz=S.wiz,code=S.code,was=S.home,seen=S.tour;S=Object.assign(def(),clean(d));if(!S.home)S.home=was;if(seen)S.tour=Math.max(seen,S.tour||0);delete S.moved;S.code=code;S.sync=keep;S.wiz=wiz;S.onboarded=true;
       toast('Backup restored');
     }
     delete S.hold;save();if(!ui.wiz&&!ui.sheet)render();
@@ -1273,12 +1310,123 @@ setInterval(()=>{if(S.onboarded&&!ui.sheet&&!ui.guide&&!ui.wiz&&(ui.tab==='tonig
 if('serviceWorker' in navigator&&location.protocol==='https:'){
   const had=!!navigator.serviceWorker.controller;let reloaded=false;
   // a new version took over while the app is open: show it right away
-  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!reloaded&&!ui.sheet&&!ui.snd){reloaded=true;location.reload()}});
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!reloaded&&!ui.sheet&&!ui.snd&&!ui.tour){reloaded=true;location.reload()}});
   navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{r.update().catch(()=>{});document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')r.update().catch(()=>{})})}).catch(()=>{});
 }
+/* ---- where am I, and back to top ---- */
+const HERE={tonight:'Tonight',energy:'Energy',log:'Nights',sounds:'Sounds',me:'Me'};
+function scrolled(){ // the small header and the back-to-top button follow how far she has scrolled
+  const pg=app.querySelector('.page'),y=pg?pg.scrollTop:0,h=document.getElementById('here'),t=document.getElementById('totop');
+  if(h)h.classList.toggle('on',y>70);
+  if(t)t.classList.toggle('on',y>500&&!ui.tour);
+  if(ui.tour)tourPlace();
+}
+app.addEventListener('scroll',scrolled,{capture:true,passive:true});
+addEventListener('resize',()=>{if(ui.tour)tourPlace()});
+
+/* ---- the tour: points at the real buttons, one step at a time ---- */
+const TOUR_V=1;
+const tabStep=(v,name,text)=>({tab:null,sel:`.tabs [data-v="${v}"]`,t:'Tap '+name,p:text,want:v});
+const TOUR=[
+  {t:'',p:''}, // the welcome card, written in tourCard()
+  {tab:'tonight',sel:'.ring',t:'Your sleep debt',p:'The sleep you still owe yourself from the last two weeks. The fuller the ring, the more tired you will feel. Earlier nights bring it down.'},
+  {tab:'tonight',sel:'[data-tour="bed"]',asleep:['You are asleep','This is when you went to bed. Once you are up, this spot shows when to be in bed tonight.'],t:'Tonight\'s bedtime',p:'When to be in bed tonight to wake up on time, with a little extra if you owe sleep.'},
+  {tab:'tonight',sel:'[data-act="sleep"],[data-act="wake"]',asleep:['Logging a night','Tap <b>I\'m awake</b> when you get up, and <b>I\'m going to sleep</b> when you go to bed. Wear a watch to bed? Himbing can pick up your nights by itself, and I will show you where.'],t:'Logging a night',p:'Tap this when you go to bed and <b>I\'m awake</b> in the morning. Wear a watch to bed? Himbing can pick up your nights by itself, and I will show you where.'},
+  tabStep('energy','Energy','Tap the <b>Energy</b> tab at the bottom to go on.'),
+  {tab:'energy',sel:'#ech',try:true,t:'Your energy through the day',p:'The curve shows when you will feel sharp and when you will dip. <b>Drag sideways</b> along it, or tap a spot, to see any time of day.'},
+  tabStep('log','Nights','Now tap <b>Nights</b>.'),
+  {tab:'log',sel:'[data-act="add"]',t:'Your nights',p:'Every night you logged is listed here, with two weeks of bars above. Forgot one? <b>Add a night</b> by hand. Tap any night to fix its times.'},
+  tabStep('sounds','Sounds','Now tap <b>Sounds</b>.'),
+  {tab:'sounds',sel:'.snd',try:true,t:'Calm sounds',p:'Tap one to play and tap again to stop. It fades in and out softly and keeps playing with the screen locked.'},
+  {tab:'sounds',sel:'.chips',try:true,t:'Stop after',p:'Choose how long it plays. It fades away by itself, so it will not wake you.'},
+  tabStep('me','Me','Last one. Tap <b>Me</b>.'),
+  {tab:'me',sel:'[data-tour="learn"]',t:'Learned from you',p:'After about two weeks, Himbing works out how much sleep you need and when you usually wake, from your own nights. You can always set your own.'},
+  {tab:'me',sel:'[data-tour="health"]',t:'Nights that arrive by themselves',p:'Connect Apple Health once and your nights and calories show up without you doing anything. The steps here walk you through it, tap by tap.'},
+  {tab:'me',sel:'[data-tour="travel"]',t:'Flying somewhere?',p:'Add a trip and Himbing plans your sleep and light day by day so jet lag passes sooner. It also notices when your phone changes time zone.'},
+  {tab:'me',sel:'[data-tour="safe"]',t:'Your log is safe',p:'Your nights stay on this phone. Once Health is connected they are also backed up by themselves, ready for a new phone.'},
+  {tab:'tonight',t:'',p:''} // the goodbye card
+];
+let tourEl=null;
+function tourStart(){ui.tour={i:0};ui.wiz=false;ui.guide=false;ui.sheet=null;ui.tab='tonight';render()}
+function tourEnd(then){
+  ui.tour=null;S.tour=TOUR_V;if(tourEl){tourEl.remove();tourEl=null}
+  ui.tab='tonight';save();
+  if(then==='health')return A['wiz-open']();
+  render();const pg=app.querySelector('.page');if(pg)pg.scrollTop=0;
+}
+function tourGo(n){
+  const t=ui.tour;if(!t)return;
+  const cur=TOUR[t.i];if(n>0&&cur.want)ui.tab=cur.want; // Next on a "tap this tab" step does the tap for her
+  t.i+=n;if(t.i<0)t.i=0;if(t.i>=TOUR.length)return tourEnd();
+  const st=TOUR[t.i];
+  if(n<0&&st.want){const prev=TOUR[t.i-1];if(prev&&prev.tab)ui.tab=prev.tab}
+  if(st.tab)ui.tab=st.tab;
+  ui.sheet=null;ui.wiz=false;render();
+}
+function tourCard(){
+  const i=ui.tour.i,st=TOUR[i],last=i===TOUR.length-1,old=S.sleeps.length>0||!!S.sync.url;
+  let t=st.t,p=st.p,btn;
+  if(S.current&&st.asleep)[t,p]=st.asleep;
+  if(i===0){
+    t=old?'Himbing has grown':'Welcome'+(S.name?', '+esc(S.name):'');
+    p=old?'New since you started: sounds that fade in and out, an energy chart you can drag, trip plans for jet lag, and a sleep need learned from your own nights. Want a one-minute look around?':'Let me show you around. It takes about a minute, and you can stop any time.';
+    btn=`<button class="btn small" data-tour="next">Show me</button><button class="btn small ghost" data-tour="skip">Not now</button>`;
+  }else if(last){
+    t='That\'s the tour';
+    p='You can see it again any time: <b>Me</b>, then <b>Take the tour</b>.'+(S.sync.url?'':' The one thing left is letting your nights arrive by themselves.');
+    btn=(S.sync.url?'':`<button class="btn small" data-tour="health">Set that up now</button>`)+`<button class="btn small${S.sync.url?'':' ghost'}" data-tour="done">Done</button>`;
+  }else btn=`<button class="btn small ghost" data-tour="back">Back</button><button class="btn small" data-tour="next">${st.want?'Skip the tap':'Next'}</button>`;
+  return `<div class="tag" style="margin:0 0 4px">${i===0||last?'Tour':'Tour · '+i+' of '+(TOUR.length-2)}</div><h2 id="tourh" style="margin:0 0 6px">${t}</h2><p id="tourp" style="margin:0 0 14px">${p}</p>
+    <div class="row" style="flex-wrap:wrap;gap:10px">${btn}${i>0&&!last?'<button class="link" data-tour="skip" style="width:auto;min-height:44px;padding:8px 4px;margin-left:auto">End tour</button>':''}</div>`;
+}
+function tourDraw(){
+  if(!ui.tour)return;
+  if(!tourEl){
+    tourEl=document.createElement('div');tourEl.id='tour';
+    tourEl.innerHTML='<div class="tb"></div><div class="tb"></div><div class="tb"></div><div class="tb"></div><div class="th"></div><div class="tc" role="dialog" aria-labelledby="tourh" aria-describedby="tourp" tabindex="-1"></div>';
+    document.body.appendChild(tourEl);
+    tourEl.addEventListener('click',ev=>{
+      const b=ev.target.closest('[data-tour]');if(!b)return;const k=b.dataset.tour;
+      if(k==='next')tourGo(1);else if(k==='back')tourGo(-1);else if(k==='skip'){const first=ui.tour.i===0;tourEnd();toast(first?'The tour is in Me whenever you want it':'Tour ended. It is in Me if you want it again.')}
+      else if(k==='done')tourEnd();else if(k==='health')tourEnd('health');
+    });
+  }
+  const card=tourEl.querySelector('.tc'),key=ui.tour.i+'|'+!!S.sync.url+'|'+!!S.current;
+  if(card.dataset.k!==key){card.dataset.k=key;card.innerHTML=tourCard();try{card.focus({preventScroll:true})}catch(e){}}
+  const st=TOUR[ui.tour.i],el=st.sel?app.querySelector(st.sel):null;
+  if(el&&!el.closest('.tabs')){const pg=app.querySelector('.page'),r=el.getBoundingClientRect(),pr=pg.getBoundingClientRect();
+    // bring it to the upper part of the screen, leaving the lower part for the card
+    pg.scrollTop+=r.top-pr.top-Math.max(70,Math.min(160,(pr.height*.45-r.height)/2+70))}
+  // what is behind the tour cannot be reached by VoiceOver or a keyboard, except the thing a step asks her to use
+  app.querySelectorAll('.page,.here,.totop').forEach(n=>{n.inert=!(st.try&&n.matches('.page'))});
+  app.querySelectorAll('.tabs .tab').forEach(n=>{n.inert=n.dataset.v!==st.want});
+  tourPlace();
+}
+function tourPlace(){
+  if(!ui.tour||!tourEl)return;
+  const st=TOUR[ui.tour.i],el=st.sel?app.querySelector(st.sel):null,W=innerWidth,Hh=app.clientHeight||innerHeight;
+  const b=tourEl.querySelectorAll('.tb'),hole=tourEl.querySelector('.th'),card=tourEl.querySelector('.tc');
+  const box=(n,l,t,w,h)=>{n.style.cssText=`left:${l}px;top:${t}px;width:${Math.max(0,w)}px;height:${Math.max(0,h)}px`};
+  // keep the card clear of the notch and the home bar
+  const pg=app.querySelector('.page'),tb=app.querySelector('.tabs'),ch=card.offsetHeight||180;
+  const top0=(pg?parseFloat(getComputedStyle(pg).marginTop)||0:0)+12,bot=Hh-(tb?Math.max(0,(parseFloat(getComputedStyle(tb).paddingBottom)||8)-8):0)-12;
+  let r=el?el.getBoundingClientRect():null;
+  if(r&&(r.bottom<60||r.top>Hh-20||r.width===0))r=null;
+  if(!r){box(b[0],0,0,W,Hh+200);for(const k of [1,2,3])box(b[k],0,0,0,0);hole.style.display='none';
+    card.style.cssText=`left:16px;right:16px;top:${Math.max(top0,(Hh-ch)/2)}px`;return}
+  const pad=6,x0=Math.max(4,r.left-pad),y0=Math.max(4,r.top-pad),x1=Math.min(W-4,r.right+pad);let y1=Math.min(Hh-4,r.bottom+pad);
+  const under=bot-y1>=ch+12,over=!under&&y0-top0>=ch+12;
+  if(!under&&!over)y1=Math.max(y0+60,Math.min(y1,bot-ch-12)); // a tall section: ring its top part and keep the card below it
+  box(b[0],0,0,W,y0);box(b[1],0,y1,W,Hh+200-y1);box(b[2],0,y0,x0,y1-y0);box(b[3],x1,y0,W-x1,y1-y0);
+  hole.style.cssText=`left:${x0}px;top:${y0}px;width:${x1-x0}px;height:${y1-y0}px;pointer-events:${st.want||st.try?'none':'auto'}`; // only "tap this" and "try it" steps let the touch through
+  card.style.cssText=`left:16px;right:16px;top:${over?y0-ch-12:Math.max(top0,Math.min(bot-ch,y1+12))}px`;
+}
+// she tapped the thing a step asked for: move on (this listener runs after the app's own click handler)
+app.addEventListener('click',()=>{const st=ui.tour&&TOUR[ui.tour.i];if(st&&st.want&&ui.tab===st.want)tourGo(1)});
 if(S.onboarded&&S.wiz>0&&!S.shut){ui.wiz=true;ui.tab='me';if(WIZ[S.wiz].rx)rxCheck()}
 if(!S.home){S.home=devZone();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 checkZone();learn();render();sync();offerRestore();if(S.past)pastCheck();
+if(S.onboarded&&(S.tour||0)<TOUR_V&&!ui.wiz&&!S.current)tourStart(); // everyone sees the tour once
 </script>
 </body>
 </html>
