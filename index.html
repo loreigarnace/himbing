@@ -164,6 +164,8 @@ details p{font-size:14px}
 #intro.out{opacity:0}
 #intro video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:transparent}
 #intro button{position:absolute;right:16px;top:calc(var(--st) + 14px);min-height:44px;padding:0 20px;border-radius:999px;border:1.5px solid rgba(255,255,255,.35);background:rgba(23,18,77,.55);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);color:#fff;font:inherit;font-weight:800;font-size:15px;cursor:pointer}
+#intro button.isnd{right:auto;left:16px}
+#intro button[hidden]{display:none}
 @media (prefers-reduced-motion:reduce){#intro{transition:none}}
 .back{background:none;border:0;color:#fff;font:inherit;font-weight:700;font-size:15px;padding:10px 0;min-height:44px;cursor:pointer}
 .center{text-align:center}
@@ -178,7 +180,7 @@ details p{font-size:14px}
 <input id="file" type="file" accept="application/json,.json" hidden>
 <script>
 'use strict';
-const H=3600e3, KEY='himbing.v1', VERSION=33;
+const H=3600e3, KEY='himbing.v1', VERSION=34;
 const app=document.getElementById('app'), au=document.getElementById('au');
 const def=()=>({v:1,onboarded:false,name:'',need:8,wake:'07:00',sleeps:[],current:null,sync:{url:'',last:0},hidden:[],energy:{},wiz:0,home:'',skip:'',trip:null});
 // The shared Himbing mailbox. Not a secret: nothing is stored or returned without a person's private code.
@@ -1438,22 +1440,28 @@ if(!S.home){S.home=devZone();try{localStorage.setItem(KEY,JSON.stringify(S))}cat
 checkZone();learn();render();sync();offerRestore();if(S.past)pastCheck();
 
 /* ---- the intro film: plays once for everyone, muted, with Skip; then the tour ---- */
-const INTRO_V=1;
+const INTRO_V=2; // 2 = the film got its sound
 function introStart(then){
   if(ui.intro)return;
   const box=document.createElement('div');box.id='intro';box.setAttribute('role','dialog');box.setAttribute('aria-label','A short film about Himbing');
-  box.innerHTML='<video muted playsinline webkit-playsinline preload="auto" src="intro-1.mp4" aria-hidden="true"></video><button type="button">Skip</button>';
-  const v=box.querySelector('video'),btn=box.querySelector('button');let over=false,timer=0;
+  box.innerHTML='<video playsinline webkit-playsinline preload="auto" src="intro-2.mp4" aria-hidden="true"></video><button type="button" class="isnd" hidden></button><button type="button">Skip</button>';
+  const v=box.querySelector('video'),snd=box.querySelector('.isnd'),btn=box.querySelector('button:not(.isnd)');let over=false,timer=0;
+  const label=()=>{snd.hidden=false;snd.textContent=v.muted?'Tap for sound':'Sound off';snd.setAttribute('aria-pressed',String(!v.muted))};
   const end=()=>{if(over)return;over=true;clearTimeout(timer);document.removeEventListener('visibilitychange',vis);box.classList.add('out');
-    setTimeout(()=>{box.remove();ui.intro=false;then()},matchMedia('(prefers-reduced-motion:reduce)').matches?0:560)};
-  const vis=()=>{if(document.visibilityState==='visible'&&!over&&v.paused&&!v.ended)v.play().catch(end)};
+    const v0=v.volume,t0=performance.now(),fade=()=>{const k=1-Math.min(1,(performance.now()-t0)/500);try{v.volume=v0*k}catch(e){}if(k>0&&box.isConnected)requestAnimationFrame(fade)};fade();
+    setTimeout(()=>{v.pause();box.remove();ui.intro=false;then()},matchMedia('(prefers-reduced-motion:reduce)').matches?0:560)};
+  const vis=()=>{if(over)return;if(document.visibilityState!=='visible')v.pause();else if(v.paused&&!v.ended)v.play().catch(end)};
   ui.intro=true;S.intro=INTRO_V;save(); // seen once it starts, so closing the app midway never replays it
-  v.muted=true;v.addEventListener('ended',()=>setTimeout(end,500));v.addEventListener('error',end);
-  v.addEventListener('playing',()=>clearTimeout(timer));
-  btn.addEventListener('click',end);document.addEventListener('visibilitychange',vis);
+  v.addEventListener('ended',()=>setTimeout(end,500));v.addEventListener('error',end);
+  v.addEventListener('playing',()=>{clearTimeout(timer);label()});
+  btn.addEventListener('click',end);snd.addEventListener('click',()=>{v.muted=!v.muted;label()});document.addEventListener('visibilitychange',vis);
   document.body.appendChild(box);try{btn.focus({preventScroll:true})}catch(e){}
   timer=setTimeout(end,4000); // it never started (Low Power Mode, no connection): go straight on
-  const p=v.play();if(p&&p.catch)p.catch(end);
+  // With sound when the phone allows it (it does right after a tap). Otherwise silent, with a Tap for sound button.
+  const quiet=()=>{v.muted=true;const p=v.play();if(p&&p.catch)p.catch(end)};
+  if(ui.snd)return quiet(); // a sleep sound is playing: never talk over it
+  v.muted=false;let p;try{p=v.play()}catch(e){return quiet()}
+  if(p&&p.catch)p.catch(quiet);
 }
 function firstRun(){ // the film first, then the tour, each only if not seen yet
   const tour=()=>{if((S.tour||0)<TOUR_V&&!ui.wiz&&!S.current)tourStart();else render()};
