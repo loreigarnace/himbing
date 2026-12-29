@@ -160,6 +160,11 @@ details p{font-size:14px}
 .inst .arrow{margin-top:18px;animation:bob 1.2s ease-in-out infinite}
 @keyframes bob{50%{transform:translateY(-8px)}}
 @media (prefers-reduced-motion:reduce){.inst .arrow{animation:none}}
+#intro{position:fixed;inset:0;z-index:40;background:linear-gradient(180deg,#1a1458 0%,#272a8f 34%,#3048c2 62%,#2a2f9a 78%,#17124d 100%);opacity:1;transition:opacity .55s ease}
+#intro.out{opacity:0}
+#intro video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:transparent}
+#intro button{position:absolute;right:16px;top:calc(var(--st) + 14px);min-height:44px;padding:0 20px;border-radius:999px;border:1.5px solid rgba(255,255,255,.35);background:rgba(23,18,77,.55);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);color:#fff;font:inherit;font-weight:800;font-size:15px;cursor:pointer}
+@media (prefers-reduced-motion:reduce){#intro{transition:none}}
 .back{background:none;border:0;color:#fff;font:inherit;font-weight:700;font-size:15px;padding:10px 0;min-height:44px;cursor:pointer}
 .center{text-align:center}
 .mt{margin-top:14px}
@@ -173,7 +178,7 @@ details p{font-size:14px}
 <input id="file" type="file" accept="application/json,.json" hidden>
 <script>
 'use strict';
-const H=3600e3, KEY='himbing.v1', VERSION=32;
+const H=3600e3, KEY='himbing.v1', VERSION=33;
 const app=document.getElementById('app'), au=document.getElementById('au');
 const def=()=>({v:1,onboarded:false,name:'',need:8,wake:'07:00',sleeps:[],current:null,sync:{url:'',last:0},hidden:[],energy:{},wiz:0,home:'',skip:'',trip:null});
 // The shared Himbing mailbox. Not a secret: nothing is stored or returned without a person's private code.
@@ -216,6 +221,7 @@ function clean(d){
   o.current=d.current&&isFinite(d.current.start)?{start:+d.current.start}:null;
   const okDate=x=>typeof x==='string'&&/^\d{4}-\d\d-\d\d$/.test(x)&&isFinite(Date.parse(x));
   if(d.tour>0&&d.tour<1000)o.tour=Math.floor(d.tour);
+  if(d.intro>0&&d.intro<1000)o.intro=Math.floor(d.intro);
   if(okZone(d.home))o.home=d.home;
   if(okZone(d.skip))o.skip=d.skip;
   const t=d.trip;
@@ -731,7 +737,7 @@ function vMe(){
   return `<h1>${esc(S.name||'You')}</h1><div class="sub">Your settings</div>
   <div data-tour="learn">${meLearn()}</div>
   ${travelCard()}
-  <div class="card"><div class="tag">New here, or want a refresher?</div><p style="margin-bottom:12px">A one-minute tour that points at each part of the app.</p><button class="btn small" data-act="tour">Take the tour</button></div>
+  <div class="card"><div class="tag">New here, or want a refresher?</div><p style="margin-bottom:12px">A one-minute tour that points at each part of the app.</p><div class="row"><button class="btn small" data-act="tour">Take the tour</button><button class="btn small ghost" data-act="intro">Watch the intro</button></div></div>
   <div class="card"><div class="tag">Name</div><input id="setname" aria-label="Name" type="text" maxlength="30" value="${esc(S.name)}" data-chg="name" style="font-size:22px"></div>
   <div class="card" data-tour="health"><div class="tag">Apple Health</div>${S.sync.url?`<p style="margin-bottom:12px">Connected. Nights from your watch arrive by themselves. ${S.sync.last?'Last checked '+new Date(S.sync.last).toLocaleDateString(undefined,{month:'short',day:'numeric'})+', '+fmtT(S.sync.last)+'.':'Not checked yet.'}</p>
     <div class="row"><button class="btn small" data-act="sync-now">Check now</button><button class="btn small ghost" data-act="wiz-open">Setup steps</button></div><button class="link" data-act="sync-off" style="padding-bottom:0">Disconnect</button>`
@@ -849,7 +855,7 @@ function copyText(t){
 const A={
   'ob-next'(){
     if(ui.ob===1){const v=document.getElementById('obname').value.trim();if(!v)return document.getElementById('obname').focus();S.name=v}
-    if(ui.ob===3){const v=document.getElementById('obwake').value;if(v)S.wake=v;S.onboarded=true;if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});save();return tourStart()}
+    if(ui.ob===3){const v=document.getElementById('obwake').value;if(v)S.wake=v;S.onboarded=true;if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});save();return firstRun()}
     else ui.ob++;
     save();render();
   },
@@ -888,6 +894,7 @@ const A={
   'scrub-off'(){ui.scrub=null;render()},
   top(){const pg=app.querySelector('.page');if(!pg)return;try{pg.scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})}catch(e){pg.scrollTop=0}},
   tour(){tourStart()},
+  intro(){introStart(()=>{})},
   'inst-next'(){ui.inst=Math.min(3,(ui.inst||0)+1);render()},
   'inst-back'(){ui.inst=Math.max(0,(ui.inst||0)-1);render()},
   'inst-copy'(){copyText(location.href.split('?')[0]);toast('Link copied. Paste it in Safari.')},
@@ -980,7 +987,7 @@ document.getElementById('file').addEventListener('change',ev=>{
   const el=ev.target;if(!el.files[0])return;
   el.files[0].text().then(t=>{const d=JSON.parse(t);if(!d||!Array.isArray(d.sleeps))throw 0;
     if(!confirm('Replace everything on this phone with the backup ('+d.sleeps.length+' nights)?'))return;
-    const keep=S.sync,code=S.code,was=S.home,seen=S.tour;S=Object.assign(def(),clean(d));if(!S.home)S.home=was;if(seen)S.tour=Math.max(seen,S.tour||0);delete S.moved;S.code=code;S.sync=keep;S.onboarded=true;const ok=save();checkZone();render();if(ok)toast('Backup restored')}).catch(()=>toast('That file is not a Himbing backup'));
+    const keep=S.sync,code=S.code,was=S.home,seen=S.tour,seenI=S.intro;S=Object.assign(def(),clean(d));if(!S.home)S.home=was;if(seen)S.tour=Math.max(seen,S.tour||0);if(seenI)S.intro=Math.max(seenI,S.intro||0);delete S.moved;S.code=code;S.sync=keep;S.onboarded=true;const ok=save();checkZone();render();if(ok)toast('Backup restored')}).catch(()=>toast('That file is not a Himbing backup'));
   el.value='';
 });
 
@@ -1113,7 +1120,7 @@ async function offerRestore(){
     if(!j||!j.ok||S.sync.url!==u)return;
     const d=j.backup?JSON.parse(j.backup):null;
     if(d&&Array.isArray(d.sleeps)&&d.sleeps.length&&confirm('Found your backup with '+d.sleeps.length+' nights. '+(S.sleeps.length?'Replace what is on this phone with it?':'Bring it back?'))){
-      const keep=S.sync,wiz=S.wiz,code=S.code,was=S.home,seen=S.tour;S=Object.assign(def(),clean(d));if(!S.home)S.home=was;if(seen)S.tour=Math.max(seen,S.tour||0);delete S.moved;S.code=code;S.sync=keep;S.wiz=wiz;S.onboarded=true;
+      const keep=S.sync,wiz=S.wiz,code=S.code,was=S.home,seen=S.tour,seenI=S.intro;S=Object.assign(def(),clean(d));if(!S.home)S.home=was;if(seen)S.tour=Math.max(seen,S.tour||0);if(seenI)S.intro=Math.max(seenI,S.intro||0);delete S.moved;S.code=code;S.sync=keep;S.wiz=wiz;S.onboarded=true;
       toast('Backup restored');
     }
     delete S.hold;save();if(!ui.wiz&&!ui.sheet)render();
@@ -1313,7 +1320,7 @@ setInterval(()=>{if(S.onboarded&&!ui.sheet&&!ui.guide&&!ui.wiz&&(ui.tab==='tonig
 if('serviceWorker' in navigator&&location.protocol==='https:'){
   const had=!!navigator.serviceWorker.controller;let reloaded=false;
   // a new version took over while the app is open: show it right away
-  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!reloaded&&!ui.sheet&&!ui.snd&&!ui.tour){reloaded=true;location.reload()}});
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!reloaded&&!ui.sheet&&!ui.snd&&!ui.tour&&!ui.intro){reloaded=true;location.reload()}});
   navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{r.update().catch(()=>{});document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')r.update().catch(()=>{})})}).catch(()=>{});
 }
 /* ---- where am I, and back to top ---- */
@@ -1429,7 +1436,30 @@ app.addEventListener('click',()=>{const st=ui.tour&&TOUR[ui.tour.i];if(st&&st.wa
 if(S.onboarded&&S.wiz>0&&!S.shut){ui.wiz=true;ui.tab='me';if(WIZ[S.wiz].rx)rxCheck()}
 if(!S.home){S.home=devZone();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 checkZone();learn();render();sync();offerRestore();if(S.past)pastCheck();
-if(S.onboarded&&(S.tour||0)<TOUR_V&&!ui.wiz&&!S.current)tourStart(); // everyone sees the tour once
+
+/* ---- the intro film: plays once for everyone, muted, with Skip; then the tour ---- */
+const INTRO_V=1;
+function introStart(then){
+  if(ui.intro)return;
+  const box=document.createElement('div');box.id='intro';box.setAttribute('role','dialog');box.setAttribute('aria-label','A short film about Himbing');
+  box.innerHTML='<video muted playsinline webkit-playsinline preload="auto" src="intro-1.mp4" aria-hidden="true"></video><button type="button">Skip</button>';
+  const v=box.querySelector('video'),btn=box.querySelector('button');let over=false,timer=0;
+  const end=()=>{if(over)return;over=true;clearTimeout(timer);document.removeEventListener('visibilitychange',vis);box.classList.add('out');
+    setTimeout(()=>{box.remove();ui.intro=false;then()},matchMedia('(prefers-reduced-motion:reduce)').matches?0:560)};
+  const vis=()=>{if(document.visibilityState==='visible'&&!over&&v.paused&&!v.ended)v.play().catch(end)};
+  ui.intro=true;S.intro=INTRO_V;save(); // seen once it starts, so closing the app midway never replays it
+  v.muted=true;v.addEventListener('ended',()=>setTimeout(end,500));v.addEventListener('error',end);
+  v.addEventListener('playing',()=>clearTimeout(timer));
+  btn.addEventListener('click',end);document.addEventListener('visibilitychange',vis);
+  document.body.appendChild(box);try{btn.focus({preventScroll:true})}catch(e){}
+  timer=setTimeout(end,4000); // it never started (Low Power Mode, no connection): go straight on
+  const p=v.play();if(p&&p.catch)p.catch(end);
+}
+function firstRun(){ // the film first, then the tour, each only if not seen yet
+  const tour=()=>{if((S.tour||0)<TOUR_V&&!ui.wiz&&!S.current)tourStart();else render()};
+  if((S.intro||0)<INTRO_V&&!ui.wiz&&!S.current&&!matchMedia('(prefers-reduced-motion:reduce)').matches)introStart(tour);else tour();
+}
+if(S.onboarded&&((S.tour||0)<TOUR_V||(S.intro||0)<INTRO_V)&&!ui.wiz&&!S.current)firstRun(); // everyone sees the film and the tour once
 </script>
 </body>
 </html>
