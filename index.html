@@ -180,7 +180,7 @@ details p{font-size:14px}
 <input id="file" type="file" accept="application/json,.json" hidden>
 <script>
 'use strict';
-const H=3600e3, KEY='himbing.v1', VERSION=35;
+const H=3600e3, KEY='himbing.v1', VERSION=36;
 const app=document.getElementById('app'), au=document.getElementById('au');
 const def=()=>({v:1,onboarded:false,name:'',need:8,wake:'07:00',sleeps:[],current:null,sync:{url:'',last:0},hidden:[],energy:{},wiz:0,home:'',skip:'',trip:null});
 // The shared Himbing mailbox. Not a secret: nothing is stored or returned without a person's private code.
@@ -739,7 +739,7 @@ function vMe(){
   return `<h1>${esc(S.name||'You')}</h1><div class="sub">Your settings</div>
   <div data-tour="learn">${meLearn()}</div>
   ${travelCard()}
-  <div class="card"><div class="tag">New here, or want a refresher?</div><p style="margin-bottom:12px">A one-minute tour that points at each part of the app.</p><div class="row"><button class="btn small" data-act="tour">Take the tour</button><button class="btn small ghost" data-act="intro">Watch the intro</button></div></div>
+  <div class="card"><div class="tag">New here, or want a refresher?</div><p style="margin-bottom:12px">A one-minute tour that points at each part of the app.</p><div class="row"><button class="btn small" data-act="tour">Take the tour</button><button class="btn small ghost" data-act="intro">Watch the intro</button></div><p class="small" style="margin-top:12px;opacity:.75">Intro music: “Fragments” by AERØHEAD, <a href="https://creativecommons.org/licenses/by-nc/3.0/" target="_blank" rel="noopener" style="color:inherit">CC BY-NC 3.0</a>, via BreakingCopyright.</p></div>
   <div class="card"><div class="tag">Name</div><input id="setname" aria-label="Name" type="text" maxlength="30" value="${esc(S.name)}" data-chg="name" style="font-size:22px"></div>
   <div class="card" data-tour="health"><div class="tag">Apple Health</div>${S.sync.url?`<p style="margin-bottom:12px">Connected. Nights from your watch arrive by themselves. ${S.sync.last?'Last checked '+new Date(S.sync.last).toLocaleDateString(undefined,{month:'short',day:'numeric'})+', '+fmtT(S.sync.last)+'.':'Not checked yet.'}</p>
     <div class="row"><button class="btn small" data-act="sync-now">Check now</button><button class="btn small ghost" data-act="wiz-open">Setup steps</button></div><button class="link" data-act="sync-off" style="padding-bottom:0">Disconnect</button>`
@@ -1440,11 +1440,11 @@ if(!S.home){S.home=devZone();try{localStorage.setItem(KEY,JSON.stringify(S))}cat
 checkZone();learn();render();sync();offerRestore();if(S.past)pastCheck();
 
 /* ---- the intro film: plays once for everyone, muted, with Skip; then the tour ---- */
-const INTRO_V=3; // 2 = the film got its sound, 3 = its own music and the trip scene
+const INTRO_V=4; // 2 = sound, 3 = trip scene, 4 = its own calm music (Fragments)
 function introStart(then){
   if(ui.intro)return;
   const box=document.createElement('div');box.id='intro';box.setAttribute('role','dialog');box.setAttribute('aria-label','A short film about Himbing');
-  box.innerHTML='<video playsinline webkit-playsinline preload="auto" src="intro-3.mp4" aria-hidden="true"></video><button type="button" class="isnd" hidden></button><button type="button">Skip</button>';
+  box.innerHTML='<video playsinline webkit-playsinline preload="auto" src="intro-4.mp4" aria-hidden="true"></video><button type="button" class="isnd" hidden></button><button type="button">Skip</button>';
   const v=box.querySelector('video'),snd=box.querySelector('.isnd'),btn=box.querySelector('button:not(.isnd)');let over=false,timer=0;
   const label=()=>{snd.hidden=false;snd.textContent=v.muted?'Tap for sound':'Sound off';snd.setAttribute('aria-pressed',String(!v.muted))};
   const end=()=>{if(over)return;over=true;clearTimeout(timer);document.removeEventListener('visibilitychange',vis);box.classList.add('out');
