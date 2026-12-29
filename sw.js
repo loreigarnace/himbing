@@ -1,4 +1,4 @@
-const C = 'himbing-v26';
+const C = 'himbing-v27';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'health-script.txt'];
 // Always fetch fresh copies when installing, never the browser's 10-minute-old ones.
 self.addEventListener('install', e => {

@@ -154,9 +154,9 @@ details p{font-size:14px}
 <input id="file" type="file" accept="application/json,.json" hidden>
 <script>
 'use strict';
-const H=3600e3, KEY='himbing.v1', VERSION=26;
+const H=3600e3, KEY='himbing.v1', VERSION=27;
 const app=document.getElementById('app'), au=document.getElementById('au');
-const def=()=>({v:1,onboarded:false,name:'',need:8,wake:'07:00',sleeps:[],current:null,sync:{url:'',last:0},hidden:[],energy:{},wiz:0});
+const def=()=>({v:1,onboarded:false,name:'',need:8,wake:'07:00',sleeps:[],current:null,sync:{url:'',last:0},hidden:[],energy:{},wiz:0,home:'',skip:'',trip:null});
 // The shared Himbing mailbox. Not a secret: nothing is stored or returned without a person's private code.
 const HUB='https://script.google.com/macros/s/AKfycbwEzOepmRLYhUaTqsZImK4xY8gAEWnBIFFk721x6DnSs6iUK-Dutg2oT_zLZjfz_eQc/exec';
 const CODE=/^[a-z0-9]{20,40}$/;
@@ -180,7 +180,7 @@ function clean(d){
   o.own={need:!!(d.own&&d.own.need),wake:!!(d.own&&d.own.wake)};
   if(isFinite(d.past)&&d.past>0)o.past=+d.past;if(d.pastDone===true)o.pastDone=true;
   o.sleeps=Array.isArray(d.sleeps)?d.sleeps.filter(s=>s&&isFinite(s.start)&&isFinite(s.end)&&s.end>s.start&&s.end-s.start<=24*H)
-    .map(s=>{const o={id:String(s.id||s.start),start:+s.start,end:+s.end};if(s.src==='health'){o.src='health';if(s.h>0&&s.h<=24)o.h=+s.h}return o}):[];
+    .map(s=>{const o={id:String(s.id||s.start),start:+s.start,end:+s.end};if(s.src==='health'){o.src='health';if(s.h>0&&s.h<=24)o.h=+s.h}if(Number.isFinite(s.z)&&s.z>=-720&&s.z<=840)o.z=s.z;return o}):[];
   if(typeof d.code==='string'&&CODE.test(d.code))o.code=d.code;
   const u=o.code&&d.sync&&d.sync.url===HUB+'?k='+o.code?d.sync.url:'';
   if(!u&&d.sync&&d.sync.url)o.moved=true; // connected the old way: ask her to set up once more
@@ -195,18 +195,28 @@ function clean(d){
   o.wiz=u&&d.wiz>=0&&d.wiz<=4?Math.floor(d.wiz):0;
   o.hidden=Array.isArray(d.hidden)?d.hidden.filter(x=>typeof x==='string').slice(-80):[];
   o.current=d.current&&isFinite(d.current.start)?{start:+d.current.start}:null;
+  const okDate=x=>typeof x==='string'&&/^\d{4}-\d\d-\d\d$/.test(x)&&isFinite(Date.parse(x));
+  if(okZone(d.home))o.home=d.home;
+  if(okZone(d.skip))o.skip=d.skip;
+  const t=d.trip;
+  if(t&&typeof t==='object'&&okZone(t.to)&&okZone(t.from)&&okDate(t.leave)&&okDate(t.arrive)&&Date.parse(t.arrive)>=Date.parse(t.leave)-864e5 // date line: may land the day before
+    &&Number.isFinite(t.body)&&Math.abs(t.body)<=840&&typeof t.w==='string'&&/^\d\d:\d\d$/.test(t.w)&&t.n>=5&&t.n<=11)
+    o.trip={to:t.to,from:t.from,leave:t.leave,arrive:t.arrive,back:okDate(t.back)?t.back:'',pre:Math.max(0,Math.min(3,t.pre|0)),body:+t.body,w:t.w,n:+t.n,owl:!!t.owl,short:!!t.short,seen:!!t.seen};
   return o;
 }
-function save(){learn();queueBackup();try{localStorage.setItem(KEY,JSON.stringify(S));return true}catch(e){toast('Could not save. Storage is full.');return false}}
+function save(){if(!S.home)S.home=devZone();learn();queueBackup();try{localStorage.setItem(KEY,JSON.stringify(S));return true}catch(e){toast('Could not save. Storage is full.');return false}}
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
 const dkey=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
-const sleepDay=s=>dkey(new Date((s.start+s.end)/2+6*H)); // 6 pm to 6 pm counts as one night
+const sleepDay=s=>new Date((s.start+s.end)/2+6*H+zOf(s)*60e3).toISOString().slice(0,10); // 6 pm to 6 pm counts as one night, on the clock it was slept on
 function fmtT(ms){const d=new Date(ms);let h=d.getHours(),m=d.getMinutes();const ap=h<12?'am':'pm';h=h%12||12;return h+':'+pad(m)+' '+ap}
 function fmtD(h){const m=Math.round(Math.abs(h)*60);return Math.floor(m/60)+'h '+pad(m%60)+'m'}
+function fmtW(str){const [h,m]=str.split(':').map(Number);return (h%12||12)+':'+pad(m)+' '+(h<12?'am':'pm')}
 function hm(str){const [h,m]=str.split(':').map(Number);return h*60+m}
 function atTime(date,str){const d=new Date(date);d.setHours(0,hm(str),0,0);return d.getTime()}
-function lastDays(n){const t=new Date(),a=[];for(let i=n-1;i>=0;i--)a.push(new Date(t.getFullYear(),t.getMonth(),t.getDate()-i));return a}
+function lastDays(n){ // ends today, or on her newest night if a flight across the date line put that a day ahead
+  const m=totals(),top=Object.keys(m).filter(k=>m[k]>=3).reduce((a,k)=>k>a?k:a,dkey(new Date())),lim=dkey(new Date(Date.now()+36*H)),[y,mo,d]=(top>lim?dkey(new Date()):top).split('-').map(Number),a=[];
+  for(let i=n-1;i>=0;i--)a.push(new Date(y,mo-1,d-i));return a}
 const dur=s=>s.h!=null?s.h:(s.end-s.start)/H; // nights from Health carry time asleep, without the awake gaps
 function totals(){const m={};for(const s of S.sleeps){const k=sleepDay(s);m[k]=(m[k]||0)+dur(s)}return m}
 
@@ -227,7 +237,7 @@ function learned(){
     o.need=Math.min(9,Math.max(7,r15(med)));o.usual=med;
   }
   // usual wake-up: the middle one of the last 30 mornings (main sleep of each day, naps left out)
-  const w=days.slice(-30).map(k=>main[k]).map(s=>{const d=new Date(s.end);return d.getHours()*60+d.getMinutes()}).sort((a,b)=>a-b);
+  const w=days.slice(-30).map(k=>main[k]).filter(s=>near(zOf(s),offMin(home(),s.end))).map(s=>Math.round(mod24((s.end/60e3+zOf(s))/60)*60)%1440).sort((a,b)=>a-b); // mornings away from home are left out
   o.mornings=w.length;
   if(w.length>=LEARN_WAKE){const mid=Math.round(w[Math.floor(w.length/2)]/15)*15%1440;o.wake=pad(Math.floor(mid/60))+':'+pad(mid%60)}
   return o;
@@ -235,11 +245,206 @@ function learned(){
 function learn(){
   if(!S.own)S.own={};
   const L=learned();
+  if(S.trip&&(S.trip.short||shape(S.trip).A))return L; // a trip bends her hours on purpose: do not learn from it
   if(L.need&&!S.own.need)S.need=L.need;
   if(L.wake&&!S.own.wake)S.wake=L.wake;
   return L;
 }
-function fmtW(str){const [h,m]=str.split(':').map(Number);return (h%12||12)+':'+pad(m)+' '+(h<12?'am':'pm')}
+
+/* ---- trips: a day-by-day plan to beat jet lag ----
+   Light at the right time moves the body clock. The body's low point sits about 3 hours before the usual
+   wake-up: light after it pulls the clock earlier (for flying east), light before it pushes it later (west).
+   The clock moves about 1 hour a day earlier or 1.5 hours a day later. A jump of 8 hours or more east is
+   planned the long way round (later each day), because pushing earlier that far tends to go wrong.
+   Stays of a day or two keep home time. All of it is a general guide, estimated from her usual wake-up. */
+const devZone=()=>{try{return Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC'}catch(e){return 'UTC'}};
+const home=()=>S.home||devZone();
+const ZF={};
+function offMin(z,t){ // minutes this zone is ahead of UTC at that moment
+  try{const f=ZF[z]||(ZF[z]=new Intl.DateTimeFormat('en-US',{timeZone:z,hourCycle:'h23',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}));
+    const p={};for(const x of f.formatToParts(t))p[x.type]=+x.value;
+    return Math.round((Date.UTC(p.year,p.month-1,p.day,p.hour%24,p.minute)-Math.floor(t/60e3)*60e3)/60e3)}catch(e){return -new Date(t).getTimezoneOffset()}
+}
+function okZone(z){try{if(typeof z!=='string'||!z)return false;new Intl.DateTimeFormat('en-US',{timeZone:z});return true}catch(e){return false}} // a function, so load() can use it before this line runs
+const mod24=x=>((x%24)+24)%24, wrap12=x=>{x=mod24(x);return x>12?x-24:x};
+const near=(a,b)=>Math.abs(wrap12((a-b)/60))<2;                 // two offsets in minutes, under 2 hours apart
+const noonOf=k=>Date.parse(k+'T12:00:00Z'), addDays=(k,n)=>new Date(noonOf(k)+n*864e5).toISOString().slice(0,10);
+const daysBetween=(a,b)=>Math.round((noonOf(b)-noonOf(a))/864e5);
+function atZone(k,hours,z){const u=noonOf(k)+(hours-12)*H;return u-offMin(z,u-offMin(z,u)*60e3)*60e3} // that clock time on that date in that zone
+const todayIn=z=>new Date(Date.now()+offMin(z,Date.now())*60e3).toISOString().slice(0,10);
+const fmtH=h=>{const m=Math.round(mod24(h)*60)%1440;return fmtW(pad(m/60|0)+':'+pad(m%60))};
+const fmtZ=(ms,z)=>fmtH((ms/60e3+offMin(z,ms))/60);
+const cityOf=z=>String(z).split('/').pop().replace(/_/g,' ');
+const dayName=k=>new Date(noonOf(k)).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric',timeZone:'UTC'});
+// every night remembers the clock it was slept on, so a trip does not move old nights to other days
+const zOf=s=>s.z!=null?s.z:offMin(home(),s.end);
+const shown=(ms,z)=>ms+(z+new Date(ms).getTimezoneOffset())*60e3; // formatted on this phone, it reads as that night's own clock
+const zFor=ms=>{const t=S.trip;if(!t||t.short)return offMin(home(),ms);
+  if(new Date(ms+offMin(t.to,ms)*60e3).toISOString().slice(0,10)>=t.arrive)return offMin(t.to,ms);
+  return offMin(ms>noonOf(t.leave)-7*864e5?t.from:home(),ms)}; // nights just before this leg were slept where she came from
+
+function shape(t){
+  const d=wrap12((offMin(t.to,noonOf(t.arrive))-t.body)/60);
+  if(Math.abs(d)<2)return {d,s:1,r:1,A:0,long:false};
+  const long=d>=(t.owl?6:8),s=d<0||long?-1:1;
+  return {d,s,long,A:long?24-d:Math.abs(d),r:s>0?1:1.5};
+}
+function fitWin(a,b,L){let best=null;for(const k of [-24,0,24]){const x=Math.max(0,a+k),y=Math.min(L,b+k);if(y-x>=.5&&(!best||y-x>best[1]-best[0]))best=[x,y]}return best}
+function tripRow(phase,i,date,zone,wake,next,C,R,s,n){
+  const L=mod24((next==null?wake:next)-n-.25-wake),x=mod24(C-wake);let seek=null,avoid=null;
+  if(R>0){const late=x>=L;
+    seek=s>0?(late?[0,3]:[x,Math.min(L,x+3)]):(late?[L-3,L]:[Math.max(0,x-3),x]);
+    if(seek[1]-seek[0]<.5)seek=s>0?[0,3]:[L-3,L];
+    avoid=fitWin(s>0?x-3:x,s>0?x:x+3,L)}
+  const c=a=>a&&a.map(v=>mod24(wake+v));
+  let b=null;if(next!=null){const u=atZone(addDays(date,1),mod24(next),zone)-(n+.25)*H;b=mod24((u/60e3+offMin(zone,u))/60)} // same moment the Tonight card shows, also when clocks change
+  return {phase,i,date,zone,R,wake:mod24(wake),bed:b,seek:c(seek),avoid:c(avoid),at:atZone(date,mod24(wake),zone),body:atZone(date,C+3,zone)};
+}
+function plan(t){
+  const g=shape(t),W=hm(t.w)/60,T=W-3,rows=[];
+  if(t.short){const d0=todayIn(home());for(let i=-1;i<3;i++)rows.push(tripRow('short',i+2,addDays(d0,i),home(),W,W,T,0,1,t.n));return {...g,P:0,M:0,rows}} // home hours, for as long as the short stay lasts
+  if(!g.A)return {...g,P:0,M:0,rows};
+  const P=Math.max(0,Math.min(t.pre,3,Math.floor(g.A/.75)));
+  for(let j=1;j<=P;j++)rows.push(tripRow('prep',j,addDays(t.leave,j-P),t.from,W-g.s*.75*j,j<P?W-g.s*.75*(j+1):null,T-g.s*.75*(j-1),g.A-.75*(j-1),g.s,t.n));
+  const R1=g.A-.75*P,M=Math.ceil(R1/g.r),left=k=>Math.max(0,R1-g.r*(k-1)),wk=k=>W+(g.long?0:Math.max(-2,Math.min(2,g.s*left(k))));
+  for(let k=1;k<=M+1;k++)rows.push(tripRow('there',k,addDays(t.arrive,k-1),t.to,wk(k),wk(Math.min(M+1,k+1)),T+g.s*left(k),left(k),g.s,t.n));
+  return {...g,P,M,rows};
+}
+function bodyOn(t,date){ // the offset (minutes) her body clock is on by that date, if she follows the plan
+  if(t.short)return t.body;
+  const p=plan(t);if(!p.A)return t.body;
+  let R;
+  if(date>=t.arrive){const d=p.rows.filter(r=>r.phase==='there'&&r.date<=date);R=d.length?d[d.length-1].R:p.A-.75*p.P}
+  else R=p.A-.75*p.rows.filter(r=>r.phase==='prep'&&r.date<=date).length;
+  return Math.round(wrap12((offMin(t.to,noonOf(t.arrive))-p.s*R*60)/60)*60);
+}
+function tripMode(t){
+  const today=dkey(new Date()),p=plan(t),prep=p.rows.filter(r=>r.phase==='prep');
+  if(t.seen)return 'there';
+  if(today<addDays(t.leave,-p.P))return 'soon';
+  if(prep.length&&today<=t.leave)return 'pre';
+  if(today<=t.arrive)return 'travel';
+  return 'there'; // the phone never switched: go by the dates
+}
+function activeRows(){
+  const t=S.trip;if(!t)return null;
+  const m=tripMode(t);if(m!=='pre'&&m!=='there')return null;
+  const rows=plan(t).rows.filter(r=>(r.phase==='prep')===(m==='pre'));
+  return rows.length&&(m==='pre'||Date.now()<rows[rows.length-1].at)?rows:null;
+}
+function saveTrip(f){ // f={to,leave,arrive,back,pre,owl,short,auto}
+  const old=S.trip,today=dkey(new Date()),same=old&&old.to===f.to;
+  const now=Date.now(),here=offMin(devZone(),now);
+  // added by hand while already standing in the destination: she came from home
+  const there=!f.auto&&!same&&f.to!==home()&&addDays(f.leave,-1)<=today&&near(here,offMin(f.to,now))&&!near(here,offMin(home(),now));
+  const from=same?old.from:there?home():f.auto?(old?old.to:home()):devZone();
+  const flown=old&&(old.seen||today>=old.arrive); // an old trip she never took has not moved her body
+  const body=same?old.body:there?(old?bodyOn(old,today):offMin(home(),now)):old?bodyOn(old,flown?f.leave:today):offMin(from,now);
+  const keepPre=same&&old.leave===f.leave&&old.pre===(f.pre|0); // getting-ready days already done stay done
+  const short=!!f.short||(!!f.back&&f.to!==home()&&daysBetween(f.arrive,f.back)<=2);
+  S.trip={to:f.to,from,leave:f.leave,arrive:there&&f.arrive>today?today:f.arrive,back:f.back||'',pre:keepPre?old.pre:Math.max(0,Math.min(f.pre|0,daysBetween(today,f.leave))),
+    body,w:old?old.w:S.wake,n:old?old.n:S.need,owl:!!f.owl,short,seen:f.auto||there?true:same?old.seen:false};
+  S.skip='';save();render();
+}
+function goHome(date,seen){
+  const t=S.trip,h=offMin(home(),Date.now()),gap=(h-offMin(t.to,Date.now()))/60,lag=gap>=12?2:gap>0?1:0;
+  const body=bodyOn(t,seen?addDays(date,-lag):date); // her body as it was on the day she left, not the day she landed
+  if(near(body,h)){S.trip=null;const z=devZone();if(!near(offMin(z,Date.now()),h))S.skip=z;return}
+  const arrive=seen?dkey(new Date()):addDays(date,lag); // a guess until the phone shows home
+  S.trip={to:home(),from:t.to,leave:date,arrive,back:'',pre:0,body,w:t.w,n:t.n,owl:t.owl,short:false,seen};
+}
+// Runs when the app opens or comes back to the front: has the phone changed time zone?
+function checkZone(){
+  try{
+    const z=devZone(),now=Date.now(),today=dkey(new Date()),here=offMin(z,now),atHome=near(here,offMin(home(),now));
+    const before=JSON.stringify([S.trip,S.skip]);
+    if(atHome)S.skip='';
+    let t=S.trip;
+    if(t&&!t.seen&&today>=addDays(t.leave,-1)&&near(here,offMin(t.to,now))&&!near(here,offMin(t.from,now))){
+      t.seen=true;if(t.leave>today){t.leave=today;t.pre=0}if(t.arrive>today)t.arrive=today}
+    if(t&&t.back&&t.to!==home()&&today>=t.back){goHome(t.back,atHome&&t.seen);t=S.trip}
+    if(t){const r=plan(t).rows,over=!r.length||now>=r[r.length-1].at;
+      if(t.to!==home()&&near(offMin(t.to,now),offMin(home(),now))&&near(t.body,offMin(home(),now))&&today>t.arrive)S.trip=null; // a hop to a place on nearly the same clock
+      else if(t.to===home()){if(atHome&&over&&today>=t.arrive)S.trip=null}
+      else if(atHome&&t.seen){if(t.short||near(bodyOn(t,today),offMin(home(),now)))S.trip=null}
+      else if(atHome&&now>noonOf(t.arrive)+30*864e5)S.trip=null}
+    if(JSON.stringify([S.trip,S.skip])!==before)save();
+  }catch(e){}
+}
+function zoneState(){
+  const z=devZone(),now=Date.now(),today=dkey(new Date()),here=offMin(z,now),t=S.trip,is=x=>near(here,offMin(x,now));
+  if(is(home()))return t&&t.seen&&t.to!==home()?'home':null;
+  if(t){if(is(t.to))return null;
+    if(!t.seen&&(is(t.from)||(today>=t.leave&&today<=t.arrive)))return null} // not left yet, or a layover
+  return z===S.skip?null:'new';
+}
+const CITIES=[['Manila','Asia/Manila'],['Tokyo','Asia/Tokyo'],['Seoul','Asia/Seoul'],['Hong Kong','Asia/Hong_Kong'],['Singapore','Asia/Singapore'],['Bangkok','Asia/Bangkok'],['Jakarta','Asia/Jakarta'],['Delhi','Asia/Kolkata'],['Kathmandu','Asia/Kathmandu'],['Dubai','Asia/Dubai'],['Doha','Asia/Qatar'],['Riyadh','Asia/Riyadh'],['Istanbul','Europe/Istanbul'],['London','Europe/London'],['Paris','Europe/Paris'],['Madrid','Europe/Madrid'],['Rome','Europe/Rome'],['Berlin','Europe/Berlin'],['Amsterdam','Europe/Amsterdam'],['Zurich','Europe/Zurich'],['New York','America/New_York'],['Toronto','America/Toronto'],['Chicago','America/Chicago'],['Denver','America/Denver'],['Los Angeles','America/Los_Angeles'],['Vancouver','America/Vancouver'],['Honolulu','Pacific/Honolulu'],['Sydney','Australia/Sydney'],['Melbourne','Australia/Melbourne'],['Auckland','Pacific/Auckland'],['Guam','Pacific/Guam']];
+const cityName=z=>{const c=CITIES.find(c=>c[1]===z);return c?c[0]:cityOf(z)};
+function tripCard(){
+  const zs=zoneState(),t=S.trip,now=Date.now();
+  const B=(a,l,g)=>`<button class="btn small${g?' ghost':''}" data-act="${a}">${l}</button>`;
+  const row=x=>`<div class="row" style="flex-wrap:wrap;gap:10px;margin-top:12px">${x}</div>`;
+  const card=(title,body)=>`<div class="card"><div class="tag">${title}</div>${body}</div>`;
+  if(zs==='new')return card('New time zone',`<p>Your phone is on ${esc(cityName(devZone()))} time. Want help getting over jet lag?</p>${row(B('trip-go',"I'm travelling, adjust me")+B('trip-short','Only here 1 or 2 days',1)+B('trip-skip','Not a trip, ignore',1)+B('trip-live','I live here now',1))}`);
+  if(zs==='home')return card('Welcome home',`<p>Your body may still be partly on ${esc(cityName(t.to))} time. Want help settling back?</p>${row(B('trip-back','Yes, help me')+B('trip-nothanks','No thanks',1))}`);
+  if(!t)return '';
+  const city=esc(cityName(t.to)),p=plan(t),m=tripMode(t),toHome=t.to===home();
+  const offClock=z=>!near(offMin(devZone(),now),offMin(z,now));
+  if(m==='soon')return card('Trip to '+city,`<p>Your plan starts ${dayName(addDays(t.leave,-p.P))}. Nothing to do yet.</p>${row(B('trip-edit','Edit',1)+B('trip-end','Cancel trip',1))}`);
+  if(m==='travel')return card('On the way to '+city,`<p>Sleep on the plane when it is night in ${city}. Drink water and go easy on coffee.</p><p style="margin-top:8px">Your plan starts when you land.</p>${row(B('trip-edit','Edit',1)+B('trip-end','End trip',1))}`);
+  if(t.short)return card('Short trip: stay on home time',`<p>For 1 or 2 days it is usually easier not to adjust. Keep your usual ${esc(cityName(home()))} sleep times: bed around ${fmtH(hm(t.w)/60-t.n-.25)} and up at ${fmtW(t.w)}, ${esc(cityName(home()))} time.</p>${row(B('trip-full','Staying longer? Adjust me')+B('trip-end','End trip',1))}`);
+  const rows=activeRows();
+  if(!rows)return card(city,`<p>${p.A?'You should be on '+city+' time now.':'Small time change. Just follow local time.'}</p>${row((toHome?'':B('trip-edit','Edit',1)+B('trip-back',"I'm back home",1))+B('trip-end','End trip',1))}`);
+  const r=rows.find(r=>r.date===todayIn(r.zone))||rows.find(r=>r.at>now)||rows[rows.length-1];
+  const rc=esc(cityName(r.zone)),w=(a)=>fmtH(a[0])+' to '+fmtH(a[1]);
+  const lines=[];
+  if(r.R>0){
+    lines.push(`<b>Get bright light ${w(r.seek)}.</b> Go outside if you can, or sit somewhere bright.`);
+    lines.push(r.avoid?`<b>Keep light low ${w(r.avoid)}.</b> Stay in, dim the lights, or wear sunglasses. Never wear them to drive in the dark.`:'No need to dodge light today.');
+  }else lines.push('You are on local time from today. Keep these hours and you are done.');
+  lines.push(`Up at <b>${fmtH(r.wake)}</b>${r.bed!=null?', in bed by <b>'+fmtH(r.bed)+'</b>':''}.`);
+  if(r.bed!=null&&r.R>0){lines.push('No coffee or caffeine after '+fmtH(r.bed-6)+'.');lines.push('Need a nap? Keep it to 20 to 30 minutes, and be up by '+fmtH(r.bed-8)+'.')}
+  const days=plan(t).rows.map(x=>`<div class="zone ${x===r?'now':''}"><i style="background:${x.R>0?'var(--gold)':'var(--lav)'}"></i><div class="grow"><div class="row" style="justify-content:space-between;gap:8px"><b>${dayName(x.date)}</b><span class="t">${x.phase==='prep'?'Getting ready':x.R>0?'Day '+x.i:'On local time'}</span></div><p>Wake ${fmtH(x.wake)}${x.bed!=null?' · Bed '+fmtH(x.bed):''}${x.seek?'<br>Bright light '+w(x.seek):''}${x.avoid?'<br>Low light '+w(x.avoid):''}</p></div></div>`).join('');
+  return card(r.phase==='prep'?'Getting ready for '+city:r.R>0?`${city} · Day ${r.i} of ${p.M}`:city+' · on local time',
+    `${lines.map(l=>`<p style="margin-bottom:8px">${l}</p>`).join('')}
+    <p style="margin-bottom:8px">These are ${rc} times. ${offClock(r.zone)?`Your phone is not on ${rc} time. To switch, turn on Set Automatically in Settings, General, Date &amp; Time.`:''}</p>
+    ${p.long?'<p style="margin-bottom:8px">That is a big jump east, so your body moves the long way round, a bit later each day. It can look slower, but it is less likely to go wrong.</p>':''}
+    <p style="margin-bottom:8px">About ${p.M} ${p.M===1?'day':'days'} to settle in. Bodies differ, so go by how you feel. Don't drive if you are too sleepy.</p>
+    <p>Set your Clock alarms to these times. Himbing can't ring while it is closed.</p>
+    <div class="fold" style="margin-top:12px"><details><summary>Day by day</summary><div style="margin-top:6px">${days}</div></details></div>
+    ${row(B('trip-edit','Edit',1)+(toHome?(!t.seen&&offClock(home())?B('trip-stay','Staying longer',1):''):B('trip-back',"I'm back home",1))+B('trip-end','End trip',1))}`);
+}
+function tripSheet(s){
+  const opt=(n,z)=>`<option value="${z}" ${s.to===z?'selected':''}>${esc(n)}</option>`;
+  let all=[];try{all=Intl.supportedValuesOf('timeZone')}catch(e){}
+  const temp=s.to&&okZone(s.to)?shape({to:s.to,arrive:s.arrive||s.leave,body:S.trip&&S.trip.to!==s.to?bodyOn(S.trip,S.trip.seen||dkey(new Date())>=S.trip.arrive?s.leave:dkey(new Date())):S.trip?S.trip.body:offMin(devZone(),Date.now()),owl:false}):null;
+  const owlOk=temp&&temp.d>=6&&temp.d<8,toHome=s.to===home();
+  return `<div class="veil" data-act="veil"><div class="sheet"><h1 style="font-size:24px">${s.edit?'Edit trip':'Add a trip'}</h1>
+    <label class="f" for="tz">Where are you going?</label><select id="tz" style="width:100%"><option value="">Pick a place</option>${CITIES.map(c=>opt(c[0],c[1])).join('')}${all.length?`<optgroup label="All time zones">${all.filter(z=>!CITIES.some(c=>c[1]===z)).map(z=>opt(z.replace(/_/g,' '),z)).join('')}</optgroup>`:''}</select>
+    <div class="row"><div class="grow"><label class="f" for="tl">Day you fly</label><input id="tl" type="date" value="${s.leave}"></div><div class="grow"><label class="f" for="ta">Day you land</label><input id="ta" type="date" value="${s.arrive}"></div></div>
+    ${toHome?'':`<label class="f" for="tb">Day you head home (optional)</label><input id="tb" type="date" value="${s.back}">`}
+    <div class="tag" style="margin-top:16px">Start getting ready</div><div class="chips">${[[0,'No'],[1,'1 day before'],[2,'2 days before'],[3,'3 days before']].map(c=>`<button aria-pressed="${s.pre===c[0]}" class="chip ${s.pre===c[0]?'on':''}" data-act="trip-pre" data-v="${c[0]}">${c[1]}</button>`).join('')}</div>
+    ${owlOk?`<label style="display:flex;gap:10px;align-items:flex-start;margin-top:14px"><input id="to" type="checkbox" ${s.owl?'checked':''} style="width:auto;margin-top:4px"><span><b>I'm a night owl</b><br><span style="color:var(--soft)">Shifting later may suit you better, but it takes more days.</span></span></label>`:''}
+    <div class="mt" style="margin-top:22px"><button class="btn" data-act="trip-save">Save trip</button><button class="link" data-act="close">Cancel</button></div></div></div>`;
+}
+document.addEventListener('change',ev=>{
+  if(ev.target.id==='hz'){const v=ev.target.value;if(v!==home()&&confirm('Make '+cityName(v)+' your home time zone? This ends any trip.'))setHome(v);else render();return}
+  const s=ui.sheet;if(!s||s.kind!=='trip')return;const id=ev.target.id,v=ev.target.value;
+  if(id==='tz'){s.to=v;render()}
+  else if(id==='tl'){s.leave=v;if(!s.arrSet||s.arrive<addDays(v||s.arrive,-1)){s.arrive=v;render()}}
+  else if(id==='ta'){s.arrive=v;s.arrSet=true}
+  else if(id==='tb')s.back=v;
+  else if(id==='to')s.owl=ev.target.checked;
+});
+function setHome(z){ // old nights keep the clock they were slept on
+  if(!okZone(z))return;const was=home();for(const n of S.sleeps)if(n.z==null)n.z=offMin(was,n.end);
+  S.home=z;S.trip=null;S.skip='';save();render();
+}
+function travelCard(){
+  return `<div class="card"><div class="tag">Travel</div><label class="f" for="hz" style="margin-top:0">Home time zone</label><select id="hz" style="width:100%;margin-bottom:12px">${(CITIES.some(c=>c[1]===home())?CITIES:[[cityName(home()),home()],...CITIES]).map(c=>`<option value="${c[1]}" ${c[1]===home()?'selected':''}>${esc(c[0])}</option>`).join('')}</select><p style="margin-bottom:12px">When you fly somewhere, Himbing plans your sleep and light day by day so jet lag passes sooner. It also notices by itself when your phone changes time zone.</p>
+    <div class="row" style="flex-wrap:wrap;gap:10px"><button class="btn small" data-act="${S.trip?'trip-edit':'trip-add'}">${S.trip?'Edit my trip':'Add a trip'}</button>${near(offMin(devZone(),Date.now()),offMin(home(),Date.now()))?'':'<button class="btn small ghost" data-act="set-home">Use the zone I\'m in now</button>'}</div></div>
+  <div class="card fold"><details><summary>How the trip plan works</summary><p>Light at the right time moves your body clock. Himbing estimates when to get it and when to avoid it from your usual wake-up time. It is a general guide, not a measurement of you.</p><p style="margin-top:8px">Thinking about melatonin or any sleep medicine? Ask a doctor or pharmacist first.</p><p style="margin-top:8px">General sleep tips, not medical advice. Check with a doctor if you have a health condition or take medicines.</p></details></div>`;
+}
 
 /* ---- the sleep maths ---- */
 function debt(){
@@ -255,7 +460,11 @@ function band(h,n){
   return ['Very short on sleep','Sleep comes first this week. Add time a little each night.','var(--pink)'];
 }
 function tonight(){
-  const now=Date.now();let w=atTime(now,S.wake);
+  const now=Date.now();
+  const up=x=>S.sleeps.some(s=>s.end-s.start>=3*H&&s.end<=now+60e3&&s.end>x-4*H);
+  const rows=activeRows(),tr=rows&&rows.find(r=>r.at>now&&!up(r.at));
+  if(tr){const bed=tr.at-(S.trip.n+.25)*H;return {wake:tr.at,bed,wind:bed-H,extra:0,zone:tr.zone}} // on a trip: follow the plan
+  let w=atTime(now,S.wake);
   // already up for the day (also when she woke a little early): plan for tomorrow morning
   if(now>=w||S.sleeps.some(s=>s.end-s.start>=3*H&&s.end<=now+60e3&&s.end>w-4*H))w+=24*H;
   const extra=Math.min(1,Math.round(debt().hours*.25*4)/4);
@@ -271,19 +480,27 @@ function todayWake(t=Date.now()){
   return w;
 }
 function energy(){
-  let W=todayWake();const now=Date.now();
-  if(now<W){const p=todayWake(now-24*H);if(now<p+20*H)W=p} // after midnight, still yesterday's day
-  // bedtime for the night that follows this wake-up, same rule as the Tonight tab
-  let nw=atTime(W,S.wake);while(nw<W+12*H)nw+=24*H;
-  const bed=nw-(S.need+tonight().extra)*H-15*60e3;
+  const now=Date.now(),tr=activeRows(),trip=!!(tr&&!S.trip.short);let W,bed;
+  if(trip){ // on a trip the curve follows where her body still is, not the local clock
+    const past=tr.filter(r=>r.body<=now);W=past.length?past[past.length-1].body:tr[0].body-24*H;
+    bed=W+(24-S.trip.n-.25)*H;
+  }else if(tr){ // a short stay: her day still runs on home hours
+    const past=tr.filter(r=>r.at<=now);W=past.length?past[past.length-1].at:tr[0].at-24*H;bed=W+(24-S.trip.n-.25)*H;
+  }else{
+    W=todayWake();
+    if(now<W){const p=todayWake(now-24*H);if(now<p+20*H)W=p} // after midnight, still yesterday's day
+    // bedtime for the night that follows this wake-up, same rule as the Tonight tab
+    let nw=atTime(W,S.wake);while(nw<W+12*H)nw+=24*H;
+    bed=nw-(S.need+tonight().extra)*H-15*60e3;
+  }
   const A=Math.max(8,Math.min(20,(bed-W)/H)),k=A/16,END=A+1;
   const Z=[
     ['Waking up',0,1.5*k,'var(--mist)','Feeling groggy is normal. Daylight and water help.'],
     ['Morning peak',2.5*k,5.5*k,'var(--gold)','Your sharpest hours. Do the hard thinking here.'],
     ['Afternoon dip',6.5*k,8.5*k,'var(--sky)','Energy drops. Easy tasks, a walk, or a short nap.'],
     ['Evening peak',9.5*k,12.5*k,'var(--gold)','Second wind. Good for exercise or errands.'],
-    ['Wind-down',A-1,A,'var(--pink)','Dim the lights and put screens away.'],
-    ['Sleep window',A,END,'var(--lav)','Easiest time to fall asleep. Be in bed.']
+    ['Wind-down',A-1,A,'var(--pink)',trip?'Your body is getting ready for its night. Check your light times.':'Dim the lights and put screens away.'],
+    ['Sleep window',A,END,'var(--lav)',trip?'Your body still thinks it is night. Feeling low now is normal.':'Easiest time to fall asleep. Be in bed.']
   ].map(z=>({name:z[0],a:W+z[1]*H,b:W+z[2]*H,c:z[3],tip:z[4]}));
   const pts=[[0,.22],[1.5*k,.55],[4*k,1],[7.5*k,.5],[11*k,.9],[A-.5,.45],[END,.15]];
   const f=1-Math.min(debt().hours,15)/15*.3;
@@ -296,7 +513,7 @@ function energy(){
   if(now<W||now>=W+END*H){label='Sleep time';until=null}
   else if(cur){label=cur.name;until=cur.b}
   else{const nx=Z.find(z=>z.a>now);label='Steady energy';until=nx?nx.a:null}
-  return {A:END,W,Z,lvl,cur,label,until,now};
+  return {A:END,W,Z,lvl,cur,label,until,now,trip};
 }
 
 /* ---- icons ---- */
@@ -348,17 +565,18 @@ function vTonight(){
   const d=debt(),b=band(d.hours,d.nights),t=tonight(),e=energy(),now=Date.now();
   const hr=new Date().getHours(),greet=hr<5?'Still up':hr<12?'Good morning':hr<18?'Good afternoon':'Good evening';
   const frac=Math.min(1,d.hours/12),C=2*Math.PI*88;
-  const late=now>t.bed;
+  const late=now>t.bed,tf=ms=>t.zone?fmtZ(ms,t.zone):fmtT(ms);
   return `<div class="tag">${greet}${S.name?', '+esc(S.name):''}</div>
   <div class="ring"><svg viewBox="0 0 200 200"><circle cx="100" cy="100" r="88" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="12"/>
     <circle cx="100" cy="100" r="88" fill="none" stroke="${b[2]}" stroke-width="12" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C*(1-(d.nights?Math.max(frac,.02):0))}"/></svg>
     <div class="in"><div class="tag" style="margin:0 0 4px">Sleep debt</div><div class="n">${d.nights?d.hours.toFixed(1):'–'}<small>${d.nights?'h':''}</small></div><span class="pill" style="color:${b[2]}">${b[0]}</span></div></div>
   <p class="center" style="margin:0 10px 18px">${b[1]}</p>
+  ${tripCard()}
   ${S.current?`<div class="card center"><div class="tag">Asleep since</div><div class="big">${fmtT(S.current.start)}</div></div>
     <button class="btn" data-act="wake">I'm awake</button><button class="link" data-act="cancel-sleep">I didn't sleep, cancel</button>`
   :`<div class="card"><div class="row"><span class="dot">${I.moon}</span><div class="grow"><div class="tag">Tonight</div>
-      <div class="big">${late?'Bed as soon as you can':'In bed by '+fmtT(t.bed)}</div>
-      <p style="margin-top:4px">To wake at ${fmtT(t.wake)}${t.extra?', with '+Math.round(t.extra*60)+' min extra to pay back debt':''}. ${late?'':'Wind down from '+fmtT(t.wind)+'.'}</p></div></div></div>
+      <div class="big">${late?'Bed as soon as you can':'In bed by '+tf(t.bed)}</div>
+      <p style="margin-top:4px">To wake at ${tf(t.wake)}${t.zone?' '+esc(cityName(t.zone))+' time, following your trip plan':''}${t.extra?', with '+Math.round(t.extra*60)+' min extra to pay back debt':''}. ${late?'':'Wind down from '+tf(t.wind)+'.'}</p></div></div></div>
     <div class="card"><div class="row"><span class="dot">${I.bolt}</span><div class="grow"><div class="tag">Right now</div>
       <h2>${e.label}</h2><p>${e.until?'Until about '+fmtT(e.until):'Rest up.'}</p></div></div></div>
     ${burned()}<button class="btn" data-act="sleep">I'm going to sleep</button><button class="link" data-act="add">Add a night by hand</button>`}`;
@@ -375,7 +593,7 @@ function vEnergy(){
   for(let i=0;i<=N;i++){const t=e.A*i/N;p+=(i?'L':'M')+(W*i/N).toFixed(1)+' '+(Hh-8-e.lvl(t)*96).toFixed(1)}
   const tn=(e.now-e.W)/H,show=tn>=0&&tn<=e.A,nx=W*tn/e.A,ny=Hh-8-e.lvl(tn)*96;
   const sc=ui.scrub!=null?Math.max(0,Math.min(e.A,ui.scrub)):null,sx=sc!=null?W*sc/e.A:0,sy=sc!=null?Hh-8-e.lvl(sc)*96:0;
-  return `<h1>Your energy today</h1><div class="sub">Based on waking at ${fmtT(e.W)} and your sleep debt.</div>
+  return `<h1>${e.trip?'Your body clock today':'Your energy today'}</h1><div class="sub">${e.trip?'This follows where your body still is, not the local clock. It is a rough guess.':'Based on waking at '+fmtT(e.W)+' and your sleep debt.'}</div>
   <div class="card"><div id="er" class="row" style="justify-content:space-between;align-items:center;min-height:50px;margin-bottom:10px">${eRead(e,sc)}</div>
   <svg id="ech" viewBox="0 0 ${W} ${Hh+4}" style="width:100%;display:block;overflow:visible;touch-action:pan-y;cursor:pointer;outline:none;-webkit-tap-highlight-color:transparent" role="slider" tabindex="0" aria-valuemin="0" aria-valuemax="${e.A.toFixed(2)}" aria-valuenow="${(sc!=null?sc:Math.max(0,Math.min(e.A,tn))).toFixed(2)}" aria-label="Energy through the day" aria-valuetext="${esc(eText(e,sc!=null?sc:Math.max(0,Math.min(e.A,tn))))}">
     <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d7a8ff" stop-opacity=".55"/><stop offset="1" stop-color="#d7a8ff" stop-opacity="0"/></linearGradient></defs>
@@ -443,7 +661,7 @@ function vLog(){
     ${days.map(d=>{const v=m[dkey(d)];return v==null?'<div class="bar none"></div>':`<div class="bar ${v<S.need-.5?'low':''}" style="height:${Math.min(100,v/top*100)}%"></div>`}).join('')}</div>
     <div class="days">${days.map(d=>`<span class="${dkey(d)===tk?'t':''}">${L[d.getDay()]}</span>`).join('')}</div></div>
   <button class="btn ghost" data-act="add" style="margin-bottom:14px">Add a night</button>
-  ${list.length?`<div class="card" style="padding:4px 18px">${list.map(s=>`<button class="entry" data-act="edit" data-id="${esc(s.id)}"><div class="grow"><b>${fmtD(dur(s))}</b><br><span>${new Date(s.end).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})} · ${fmtT(s.start)} – ${fmtT(s.end)}${s.src==='health'?' · from Health':''}</span></div><span>Edit</span></button>`).join('')}</div>${all.length>list.length?`<button class="btn ghost" data-act="nights-all" style="margin-bottom:14px">Show all ${all.length} nights</button>`:''}`:''}`;
+  ${list.length?`<div class="card" style="padding:4px 18px">${list.map(s=>`<button class="entry" data-act="edit" data-id="${esc(s.id)}"><div class="grow"><b>${fmtD(dur(s))}</b><br><span>${new Date(shown(s.end,zOf(s))).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})} · ${fmtT(shown(s.start,zOf(s)))} – ${fmtT(shown(s.end,zOf(s)))}${s.src==='health'?' · from Health':''}</span></div><span>Edit</span></button>`).join('')}</div>${all.length>list.length?`<button class="btn ghost" data-act="nights-all" style="margin-bottom:14px">Show all ${all.length} nights</button>`:''}`:''}`;
 }
 const SOUNDS=[['rain','Soft rain',I.rain],['ocean','Slow waves',I.wave],['hum','Deep hum',I.hum],['air','Night air',I.air]];
 let sndWarm=false;
@@ -483,6 +701,7 @@ function meLearn(){
 function vMe(){
   return `<h1>${esc(S.name||'You')}</h1><div class="sub">Your settings</div>
   ${meLearn()}
+  ${travelCard()}
   <div class="card"><div class="tag">Name</div><input id="setname" aria-label="Name" type="text" maxlength="30" value="${esc(S.name)}" data-chg="name" style="font-size:22px"></div>
   <div class="card"><div class="tag">Apple Health</div>${S.sync.url?`<p style="margin-bottom:12px">Connected. Nights from your watch arrive by themselves. ${S.sync.last?'Last checked '+new Date(S.sync.last).toLocaleDateString(undefined,{month:'short',day:'numeric'})+', '+fmtT(S.sync.last)+'.':'Not checked yet.'}</p>
     <div class="row"><button class="btn small" data-act="sync-now">Check now</button><button class="btn small ghost" data-act="wiz-open">Setup steps</button></div><button class="link" data-act="sync-off" style="padding-bottom:0">Disconnect</button>`
@@ -562,9 +781,10 @@ const TABS=[['tonight','Tonight',I.moon,vTonight],['energy','Energy',I.bolt,vEne
 
 function sheet(){
   const s=ui.sheet;if(!s)return '';
+  if(s.kind==='trip')return tripSheet(s);
   return `<div class="veil" data-act="veil"><div class="sheet"><h1 style="font-size:24px">${s.id?'Edit night':'Add a night'}</h1>
     ${s.note?`<p>${s.note}</p>`:''}
-    <label class="f" for="sd">Morning you woke up</label><input id="sd" type="date" value="${s.date}" max="${dkey(new Date())}">
+    <label class="f" for="sd">Morning you woke up</label><input id="sd" type="date" value="${s.date}" max="${s.date>dkey(new Date())?s.date:dkey(new Date())}">
     <div class="row"><div class="grow"><label class="f" for="sb">Fell asleep</label><input id="sb" type="time" value="${s.bed}"></div><div class="grow"><label class="f" for="sw">Woke up</label><input id="sw" type="time" value="${s.wake}"></div></div>
     <div class="mt" style="margin-top:22px"><button class="btn" data-act="save-night">Save</button>
     ${s.id?'<button class="link" data-act="del-night" style="color:var(--pink)">Delete this night</button>':''}<button class="link" data-act="close">Cancel</button></div></div></div>`;
@@ -580,7 +800,7 @@ let tt,tel;function toast(m){if(!tel){tel=document.createElement('div');tel.clas
 
 /* ---- actions ---- */
 function openSheet(s,note){
-  if(s)ui.sheet={id:s.id,date:dkey(new Date(s.end)),bed:hhmm(s.start),wake:hhmm(s.end),note,fromWake:!!s.fromWake};
+  if(s){const z=s.id?zOf(s):-new Date(s.end).getTimezoneOffset();ui.sheet={id:s.id,z,away:!!s.id&&z!==-new Date(s.end).getTimezoneOffset(),date:dkey(new Date(shown(s.end,z))),bed:hhmm(shown(s.start,z)),wake:hhmm(shown(s.end,z)),note,fromWake:!!s.fromWake}}
   else{const t=tonight();ui.sheet={id:null,date:dkey(new Date()),bed:hhmm(t.bed),wake:S.wake}}
   render();
 }
@@ -631,6 +851,27 @@ const A={
   'learn-need'(){S.own.need=false;save();render()},'learn-wake'(){S.own.wake=false;save();render()},
   'nights-all'(){ui.allNights=true;render()},
   'scrub-off'(){ui.scrub=null;render()},
+  'trip-add'(){const d=dkey(new Date());ui.sheet={kind:'trip',to:'',leave:d,arrive:d,back:'',pre:0,owl:false};render()},
+  'trip-edit'(){const t=S.trip;if(!t)return A['trip-add']();ui.sheet={kind:'trip',edit:true,arrSet:true,to:t.to,leave:t.leave,arrive:t.arrive,back:t.back,pre:t.pre,owl:t.owl};render()},
+  'trip-pre'(el){if(ui.sheet&&ui.sheet.kind==='trip'){ui.sheet.pre=+el.dataset.v;render()}},
+  'trip-save'(){
+    const f=ui.sheet,today=dkey(new Date());if(!f||f.kind!=='trip')return;
+    if(!f.to||!okZone(f.to))return toast('Pick a place');
+    if(!f.leave||!f.arrive||f.arrive<addDays(f.leave,-1)||daysBetween(f.leave,f.arrive)>3||(f.arrive<addDays(today,-30)&&!(S.trip&&S.trip.to===f.to&&S.trip.arrive===f.arrive)))return toast('Check the day you land');
+    if(f.back&&f.back<f.arrive)return toast('You can\'t head home before you land');
+    if(S.trip&&S.trip.to!==f.to&&!confirm('Replace your current trip?'))return;
+    ui.sheet=null;saveTrip({to:f.to,leave:f.leave,arrive:f.arrive,back:f.to===home()?'':f.back,pre:f.pre,owl:f.owl});checkZone();render();toast('Trip saved');
+  },
+  'trip-go'(){const d=dkey(new Date());saveTrip({to:devZone(),leave:d,arrive:d,back:'',pre:0,auto:true})},
+  'trip-short'(){const d=dkey(new Date());saveTrip({to:devZone(),leave:d,arrive:d,back:'',pre:0,auto:true,short:true})},
+  'trip-full'(){const t=S.trip;if(!t)return;const d=todayIn(t.to),a=t.seen?d:addDays(d,-1);if(a>t.arrive){t.arrive=a;if(a>t.leave)t.leave=a}t.pre=0;t.back='';t.short=false;save();render()}, // the plan starts now: she kept home hours until today
+  'trip-skip'(){S.skip=devZone();save();render()},
+  'trip-live'(){if(!confirm('Make '+cityName(devZone())+' your home time zone? This ends any trip.'))return;setHome(devZone())},
+  'set-home'(){A['trip-live']()},
+  'trip-back'(){if(!S.trip)return;goHome(dkey(new Date()),true);save();render()},
+  'trip-stay'(){const t=S.trip;if(!t)return;const d=dkey(new Date());S.trip={to:devZone(),from:t.to,leave:d,arrive:d,back:'',pre:0,body:t.body,w:t.w,n:t.n,owl:t.owl,short:false,seen:true};S.skip='';save();render()}, // still away: keep what is known about her body clock
+  'trip-nothanks'(){S.trip=null;save();render()},
+  'trip-end'(){if(!confirm('End this trip plan?'))return;S.trip=null;if(!near(offMin(devZone(),Date.now()),offMin(home(),Date.now())))S.skip=devZone();save();render()},
   'past-stop'(){clearTimeout(pastTimer);delete S.past;ui.pastBusy=false;save();render()},
   past(){
     if(!S.sync.url)return;
@@ -648,7 +889,7 @@ const A={
     // these two keep the start time until the corrected night is saved
     if(h>16)return openSheet({id:null,fromWake:true,start:st,end:st+S.need*H},'That was over 16 hours, so the wake time was probably missed. Set when you really woke up.');
     if(overlaps(st,en))return openSheet({id:null,fromWake:true,start:st,end:en},'This overlaps a night already in your log. Check the times.');
-    S.current=null;S.sleeps.push({id:String(st),start:st,end:en});const ok=save();render();if(ok)toast('Logged '+fmtD(h)+'. Good morning!');
+    S.current=null;S.sleeps.push({id:String(st),start:st,end:en,z:-new Date(en).getTimezoneOffset()});const ok=save();render();if(ok)toast('Logged '+fmtD(h)+'. Good morning!');
   },
   add(){openSheet(null)},
   edit(el){const s=S.sleeps.find(s=>s.id===el.dataset.id);if(s)openSheet(s)},
@@ -659,12 +900,14 @@ const A={
     if(!d||!b||!w)return toast('Fill in all three');
     Object.assign(ui.sheet,{date:d,bed:b,wake:w});
     const [Y,M,D]=d.split('-').map(Number),base=new Date(Y,M-1,D);
-    const end=atTime(base,w);let start=atTime(base,b);if(start>=end)start-=24*H;
+    let end=atTime(base,w),start=atTime(base,b);if(start>=end)start-=24*H;
+    const zNew=-new Date(end).getTimezoneOffset(),z=ui.sheet.id&&ui.sheet.away?ui.sheet.z:zNew;
+    if(z!==zNew){const k=(z-zNew)*60e3;start-=k;end-=k} // a night slept on another clock: she typed that clock's times
     if(end>Date.now()+60e3)return toast('That wake time is in the future');
     if(end-start>16*H)return toast('That is over 16 hours. Check am and pm.');
     if(overlaps(start,end,ui.sheet.id))return toast('Overlaps another night in your log');
-    if(ui.sheet.id){const s=S.sleeps.find(s=>s.id===ui.sheet.id);if(!s)return A.close();if(s.src==='health'){S.hidden=[...S.hidden,s.id].slice(-80);s.id=String(Date.now())}s.start=start;s.end=end;delete s.h;delete s.src} // an edited night is hers, Health will not overwrite it
-    else S.sleeps.push({id:String(Date.now()),start,end});
+    if(ui.sheet.id){const s=S.sleeps.find(s=>s.id===ui.sheet.id);if(!s)return A.close();if(s.src==='health'){S.hidden=[...S.hidden,s.id].slice(-80);s.id=String(Date.now())}s.start=start;s.end=end;s.z=z;delete s.h;delete s.src} // an edited night is hers, Health will not overwrite it
+    else S.sleeps.push({id:String(Date.now()),start,end,z});
     if(ui.sheet.fromWake)S.current=null;
     ui.sheet=null;const ok=save();render();if(ok)toast('Saved '+fmtD((end-start)/H));
   },
@@ -697,7 +940,7 @@ document.getElementById('file').addEventListener('change',ev=>{
   const el=ev.target;if(!el.files[0])return;
   el.files[0].text().then(t=>{const d=JSON.parse(t);if(!d||!Array.isArray(d.sleeps))throw 0;
     if(!confirm('Replace everything on this phone with the backup ('+d.sleeps.length+' nights)?'))return;
-    const keep=S.sync,code=S.code;S=Object.assign(def(),clean(d));delete S.moved;S.code=code;S.sync=keep;S.onboarded=true;const ok=save();render();if(ok)toast('Backup restored')}).catch(()=>toast('That file is not a Himbing backup'));
+    const keep=S.sync,code=S.code,was=S.home;S=Object.assign(def(),clean(d));if(!S.home)S.home=was;delete S.moved;S.code=code;S.sync=keep;S.onboarded=true;const ok=save();checkZone();render();if(ok)toast('Backup restored')}).catch(()=>toast('That file is not a Himbing backup'));
   el.value='';
 });
 
@@ -753,6 +996,7 @@ function mergeHealth(list,days=20){
     const old=S.sleeps.filter(s=>s.src==='health'&&n.start<s.end&&n.end>s.start);
     if(ui.sheet&&old.some(s=>s.id===ui.sheet.id))continue; // she has this night open; next check picks it up
     if(old.length===1&&old[0].start===n.start&&old[0].end===n.end&&Math.abs(old[0].h-n.h)<.01)continue;
+    n.z=old.length&&old[0].z!=null?old[0].z:zFor(n.end);
     S.sleeps=S.sleeps.filter(s=>!old.includes(s));S.sleeps.push(n);
     if(!old.length)added++;
     if(S.current&&n.end-S.current.start>=3*H)S.current=null; // the watch already logged the night she started by hand
@@ -829,7 +1073,7 @@ async function offerRestore(){
     if(!j||!j.ok||S.sync.url!==u)return;
     const d=j.backup?JSON.parse(j.backup):null;
     if(d&&Array.isArray(d.sleeps)&&d.sleeps.length&&confirm('Found your backup with '+d.sleeps.length+' nights. '+(S.sleeps.length?'Replace what is on this phone with it?':'Bring it back?'))){
-      const keep=S.sync,wiz=S.wiz,code=S.code;S=Object.assign(def(),clean(d));delete S.moved;S.code=code;S.sync=keep;S.wiz=wiz;S.onboarded=true;
+      const keep=S.sync,wiz=S.wiz,code=S.code,was=S.home;S=Object.assign(def(),clean(d));if(!S.home)S.home=was;delete S.moved;S.code=code;S.sync=keep;S.wiz=wiz;S.onboarded=true;
       toast('Backup restored');
     }
     delete S.hold;save();if(!ui.wiz&&!ui.sheet)render();
@@ -1023,7 +1267,7 @@ au.addEventListener('pause',()=>{ // classic route: the phone paused it (a call,
   if(!E&&ui.snd&&!au.ended&&document.visibilityState==='visible'&&au.paused){stopSound(true);if(ui.tab==='sounds')render()}
 });
 document.addEventListener('visibilitychange',()=>{
-  if(document.visibilityState==='visible'){sync();if(S.past)pastCheck();if(ui.wiz&&WIZ[S.wiz].rx){ui.rx=null;render();setTimeout(rxCheck,1500)}}else{ui.scrub=null;flushBackup()}
+  if(document.visibilityState==='visible'){checkZone();sync();if(S.past)pastCheck();if(ui.wiz&&WIZ[S.wiz].rx){ui.rx=null;render();setTimeout(rxCheck,1500)}}else{ui.scrub=null;flushBackup()}
   if(document.visibilityState==='visible'&&!ui.sheet&&!ui.guide&&!ui.wiz&&!document.activeElement.matches('input'))render()}); // the guide keeps its open steps while she switches apps
 setInterval(()=>{if(S.onboarded&&!ui.sheet&&!ui.guide&&!ui.wiz&&(ui.tab==='tonight'||ui.tab==='energy')&&!ui.drag&&!document.activeElement.matches('input'))render()},60e3);
 if('serviceWorker' in navigator&&location.protocol==='https:'){
@@ -1033,7 +1277,8 @@ if('serviceWorker' in navigator&&location.protocol==='https:'){
   navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{r.update().catch(()=>{});document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')r.update().catch(()=>{})})}).catch(()=>{});
 }
 if(S.onboarded&&S.wiz>0&&!S.shut){ui.wiz=true;ui.tab='me';if(WIZ[S.wiz].rx)rxCheck()}
-learn();render();sync();offerRestore();if(S.past)pastCheck();
+if(!S.home){S.home=devZone();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+checkZone();learn();render();sync();offerRestore();if(S.past)pastCheck();
 </script>
 </body>
 </html>
