@@ -180,7 +180,7 @@ details p{font-size:14px}
 <input id="file" type="file" accept="application/json,.json" hidden>
 <script>
 'use strict';
-const H=3600e3, KEY='himbing.v1', VERSION=34;
+const H=3600e3, KEY='himbing.v1', VERSION=35;
 const app=document.getElementById('app'), au=document.getElementById('au');
 const def=()=>({v:1,onboarded:false,name:'',need:8,wake:'07:00',sleeps:[],current:null,sync:{url:'',last:0},hidden:[],energy:{},wiz:0,home:'',skip:'',trip:null});
 // The shared Himbing mailbox. Not a secret: nothing is stored or returned without a person's private code.
@@ -1440,11 +1440,11 @@ if(!S.home){S.home=devZone();try{localStorage.setItem(KEY,JSON.stringify(S))}cat
 checkZone();learn();render();sync();offerRestore();if(S.past)pastCheck();
 
 /* ---- the intro film: plays once for everyone, muted, with Skip; then the tour ---- */
-const INTRO_V=2; // 2 = the film got its sound
+const INTRO_V=3; // 2 = the film got its sound, 3 = its own music and the trip scene
 function introStart(then){
   if(ui.intro)return;
   const box=document.createElement('div');box.id='intro';box.setAttribute('role','dialog');box.setAttribute('aria-label','A short film about Himbing');
-  box.innerHTML='<video playsinline webkit-playsinline preload="auto" src="intro-2.mp4" aria-hidden="true"></video><button type="button" class="isnd" hidden></button><button type="button">Skip</button>';
+  box.innerHTML='<video playsinline webkit-playsinline preload="auto" src="intro-3.mp4" aria-hidden="true"></video><button type="button" class="isnd" hidden></button><button type="button">Skip</button>';
   const v=box.querySelector('video'),snd=box.querySelector('.isnd'),btn=box.querySelector('button:not(.isnd)');let over=false,timer=0;
   const label=()=>{snd.hidden=false;snd.textContent=v.muted?'Tap for sound':'Sound off';snd.setAttribute('aria-pressed',String(!v.muted))};
   const end=()=>{if(over)return;over=true;clearTimeout(timer);document.removeEventListener('visibilitychange',vis);box.classList.add('out');
